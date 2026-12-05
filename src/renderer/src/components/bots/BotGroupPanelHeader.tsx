@@ -14,11 +14,13 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
+import { openBotCliHome } from '@/lib/bots/bot-cli-home-terminal'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { opensBotCliHome } from '../../../../shared/bots/bot-cli-home'
 import { BOT_GROUP_FACE_SLOT, botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotAvatar } from './BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
@@ -43,7 +45,11 @@ function MemberRow({ bot }: { bot: Bot }): React.JSX.Element {
     selectFolderWorkspaceOnHost(state, bot.folderWorkspaceId, bot.hostId)
   )
   return (
-    <DropdownMenuItem onSelect={() => void openBotHomeTab(bot)}>
+    <DropdownMenuItem
+      onSelect={() =>
+        void (opensBotCliHome(bot) ? openBotCliHome(bot, 'unknown') : openBotHomeTab(bot))
+      }
+    >
       <BotAvatar bot={bot} className="size-7 shrink-0 rounded-full text-sm" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] leading-5">{bot.name}</span>

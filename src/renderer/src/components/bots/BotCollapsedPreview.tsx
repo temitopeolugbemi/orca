@@ -5,6 +5,8 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
 import { openBotHomeTab } from '@/lib/bot-catalog'
+import { openBotCliHome } from '@/lib/bots/bot-cli-home-terminal'
+import { opensBotCliHome } from '../../../../shared/bots/bot-cli-home'
 import {
   readBotHostState,
   readBotItemsNeedingOwner,
@@ -200,7 +202,7 @@ export function BotCollapsedPreview({
   }
   const openChat = (bot: Bot): void => {
     setOpenCardKey(null)
-    void openBotHomeTab(bot)
+    void (opensBotCliHome(bot) ? openBotCliHome(bot, 'sidebar') : openBotHomeTab(bot))
       .then((opened) => {
         if (opened) {
           onOpenBot()

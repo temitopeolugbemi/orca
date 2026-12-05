@@ -3,7 +3,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { BotConnectorsSection } from '../../settings/bots/BotConnectorsSection'
-import { BotAgentSettings, BotPermissionSettings } from '../../settings/bots/BotGeneralSettings'
+import {
+  BotAgentSettings,
+  BotHomeModeSettings,
+  BotPermissionSettings
+} from '../../settings/bots/BotGeneralSettings'
 import type { BotHome } from '../../settings/bots/bot-home-files'
 import { openBotHomeFileTab } from '../../settings/bots/bot-home-file-open'
 import { BotLookAroundSection } from '../../settings/bots/BotLookAroundSection'
@@ -54,6 +58,8 @@ export function BotSettingsSubpage({
       return <BotAgentSettings bot={bot} update={update} />
     case 'permissions':
       return <BotPermissionSettings bot={bot} update={update} />
+    case 'home-mode':
+      return <BotHomeModeSettings bot={bot} update={update} />
     case 'computer':
       return <BotComputerPage bot={bot} folderPath={home?.folderPath ?? null} />
     case 'look-around':
