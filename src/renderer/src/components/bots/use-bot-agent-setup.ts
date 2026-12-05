@@ -1,10 +1,5 @@
 import { useState } from 'react'
-import {
-  BOT_AGENTS,
-  isBotNativeChatAgent,
-  type BotAgent,
-  type BotHomeMode
-} from '../../../../shared/bot-types'
+import { BOT_AGENTS, type BotAgent, type BotHomeMode } from '../../../../shared/bot-types'
 import {
   botAgentPermissionModes,
   type BotAgentChatDefault,
@@ -99,7 +94,7 @@ function buildAgentSetup(
   launch?: BotAgentSetup['launch'],
   permissionMode?: BotAgentSetup['permissionMode']
 ): BotAgentSetup {
-  const effectiveHomeMode = !isBotNativeChatAgent(agent) ? 'cli' : mode
+  const effectiveHomeMode = mode
   return {
     agent,
     ...(hasExplicitMode || effectiveHomeMode === 'cli' ? { homeMode: effectiveHomeMode } : {}),
@@ -128,10 +123,7 @@ export function useBotAgentSetup(
 
   const hasExplicitMode = menu.defaultSetup !== undefined || menu.defaultHomeMode !== undefined
   const rawDefaultAgent = menu.defaultSetup?.agent ?? defaultAgent
-  const resolvedMode: BotHomeMode =
-    menu.defaultSetup?.homeMode ??
-    menu.defaultHomeMode ??
-    (rawDefaultAgent && !isBotNativeChatAgent(rawDefaultAgent) ? 'cli' : 'ui')
+  const resolvedMode: BotHomeMode = menu.defaultSetup?.homeMode ?? menu.defaultHomeMode ?? 'ui'
   const modeChoices = menu.choicesForMode ? menu.choicesForMode(resolvedMode) : choices
   const modeFallback = newBotAgent(modeChoices, rawDefaultAgent)
   const anyFallback = newBotAgent(choices, rawDefaultAgent)
@@ -142,9 +134,8 @@ export function useBotAgentSetup(
     choices[0] ??
     BOT_AGENTS.find((agent) => agent === menu.defaultAgent) ??
     BOT_AGENTS[0]
-  const chatDefaultMode: BotHomeMode = !isBotNativeChatAgent(chatDefaultAgent)
-    ? 'cli'
-    : modeFallback || choices.length === 0 || modeChoices.includes(chatDefaultAgent)
+  const chatDefaultMode: BotHomeMode =
+    modeFallback || choices.length === 0 || modeChoices.includes(chatDefaultAgent)
       ? resolvedMode
       : resolvedMode === 'cli'
         ? 'ui'
@@ -179,7 +170,7 @@ export function useBotAgentSetup(
           return buildAgentSetup(
             initialHere,
             hasExplicitMode,
-            perAgent?.homeMode ?? (!isBotNativeChatAgent(initialHere) ? 'cli' : chatDefaultMode),
+            perAgent?.homeMode ?? chatDefaultMode,
             perAgent?.launch,
             perAgent?.permissionMode
           )

@@ -22,12 +22,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openBotChat, openBotHomeTab } from '@/lib/bot-catalog'
 import type { AgentChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { chatAsksNoApprovals } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import {
-  botHomeMode,
-  isBotNativeChatAgent,
-  type Bot,
-  type BotHomeMode
-} from '../../../../../shared/bot-types'
+import { botHomeMode, type Bot, type BotHomeMode } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useBotSettingsModel } from './use-bot-settings-model'
@@ -53,9 +48,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
   const currentHomeMode = botHomeMode(bot)
   // The permission has its own subpage; the picker sets the agent and what it runs on.
   const setAgentSetup = async ({ agent, homeMode, launch }: BotAgentSetup): Promise<void> => {
-    const nextHomeMode: BotHomeMode = isBotNativeChatAgent(agent)
-      ? (homeMode ?? currentHomeMode)
-      : 'cli'
+    const nextHomeMode: BotHomeMode = homeMode ?? currentHomeMode
     if (agent === bot.agent && nextHomeMode === currentHomeMode && sameLaunch(launch, bot.launch)) {
       return
     }

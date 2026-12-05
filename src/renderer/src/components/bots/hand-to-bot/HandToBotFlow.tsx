@@ -31,7 +31,7 @@ import {
   botTakeOverKickoff,
   type BotTakeOver
 } from '../../../../../shared/bots/bot-take-over'
-import { botHomeMode, isBotNativeChatAgent, type Bot } from '../../../../../shared/bot-types'
+import { botHomeMode, type Bot } from '../../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { BotAvatar } from '../BotAvatar'
@@ -171,10 +171,8 @@ export function HandToBotFlow({
       return
     }
     setBusy(true)
-    // A bot made here (or a CLI-only bot with no side chat) hears of it in its Home.
-    const targetChat =
-      botRefKey(picked) === madeBotKey || !isBotNativeChatAgent(picked.agent) ? 'home' : 'new'
-    const done = await handOver(picked, targetChat)
+    // A bot made here hears of it in its Home, as on the first try.
+    const done = await handOver(picked, botRefKey(picked) === madeBotKey ? 'home' : 'new')
     setBusy(false)
     if (done) {
       closeHandToBot()

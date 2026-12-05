@@ -3,7 +3,7 @@ import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { randomUUID } from 'node:crypto'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
-import { botHomeMode, isBotNativeChatAgent, type Bot } from '../../shared/bot-types'
+import { botHomeMode, type Bot } from '../../shared/bot-types'
 import type { InProcessCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -285,18 +285,13 @@ export async function startBotSession(
     refuseDuringShutdown?: true
   } & InProcessCreateOptions = {}
 ): Promise<string> {
-  if (!isBotNativeChatAgent(bot.agent)) {
-    throw new InvalidArgumentError(
-      `${bot.agent} supports CLI mode only and cannot start a structured chat session.`
-    )
-  }
   const sessionId = input.sessionId ?? randomUUID()
   if (input.actsFor) {
     runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
   }
   const { launch, options } = resolveBotSessionLaunchOptions(
     () => runtime.requireStore().getSettings(),
-    { ...bot, agent: bot.agent },
+    bot,
     input.background === true
   )
   const host = botStructuredHost(runtime, input.refuseDuringShutdown)

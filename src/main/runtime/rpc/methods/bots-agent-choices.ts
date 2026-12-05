@@ -27,7 +27,7 @@ import {
   detectAgentsOnHost,
   HOST_DEFAULT_AGENT_DETECTION
 } from '../../../preflight/workspace-agent-detection'
-import { defineMethod, InvalidArgumentError } from '../core'
+import { defineMethod } from '../core'
 import { hostDetectionOptions } from './preflight/preflight'
 
 // The first health snapshot probes every agent; past this the answer goes out without it.
@@ -122,11 +122,7 @@ export async function resolveHostBotCreateParams(
   const { settings, model } = needsHostModel
     ? await hostBotAgentMenuModel(runtime, CREATE_AVAILABILITY_WAIT_MS)
     : { settings: runtime.requireStore().getSettings(), model: undefined }
-  try {
-    return resolveBotCreateDefaults(input, settings, model, options)
-  } catch (error) {
-    throw new InvalidArgumentError(error instanceof Error ? error.message : String(error))
-  }
+  return resolveBotCreateDefaults(input, settings, model, options)
 }
 
 export async function hostBotAgentChoices(runtime: OrcaRuntimeService) {

@@ -19,10 +19,9 @@ import type {
   NewTabAgentMenuSettings
 } from '../agent-launch/picker/agent-launch-picker-rows'
 import {
-  BOT_NATIVE_CHAT_AGENTS,
+  BOT_AGENTS,
   BOT_NEW_AGENT_PRIORITY,
   isBotAgent,
-  isBotNativeChatAgent,
   type BotAgent,
   type BotHomeMode
 } from '../bot-types'
@@ -63,9 +62,6 @@ export function resolveConfiguredBotHomeMode(
   settings: BotDefaultAgentSettings | null | undefined,
   model?: MenuRowObservation
 ): BotHomeMode {
-  if (agent && !isBotNativeChatAgent(agent)) {
-    return 'cli'
-  }
   if (agent) {
     const providerOverride = settings?.nativeChatProviders?.[agent]
     if (typeof providerOverride === 'boolean') {
@@ -161,7 +157,6 @@ function isCheckFailedInstalledUiAgent(
 ): boolean {
   return (
     mode === 'ui' &&
-    isBotNativeChatAgent(agent) &&
     (model.detection.detectedIds?.includes(agent) ?? false) &&
     model.rows.some(
       (row) =>
@@ -213,7 +208,7 @@ export function resolveDefaultBotAgentSetupWithChoices(
   }
 
   const explicitSurface = hasExplicitBotSurfaceSettings(settings)
-  const uiPreferredAgents = BOT_NATIVE_CHAT_AGENTS.filter(
+  const uiPreferredAgents = BOT_AGENTS.filter(
     (agent) => !disabled.has(agent) && nativeChatPreferenceFor(settings, agent)
   )
   const enabledAutoOrder = TUI_AGENT_AUTO_PICK_ORDER.filter(
@@ -263,6 +258,7 @@ export function resolveDefaultBotAgentSetupWithChoices(
   } else if (explicitSurface && uiPreferredAgents.length > 0) {
     const preferredUi = TUI_AGENT_AUTO_PICK_ORDER.find(
       (agent): agent is (typeof uiPreferredAgents)[number] =>
+        isBotAgent(agent) &&
         uiPreferredAgents.some((entry) => entry === agent) &&
         (uiChoices.includes(agent) || isCheckFailedInstalledUiAgent(agent, 'ui', model))
     )

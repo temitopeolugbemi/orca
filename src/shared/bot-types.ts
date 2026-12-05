@@ -11,13 +11,10 @@ import {
 
 export {
   BOT_HELD_BACK_AGENTS,
-  BOT_NATIVE_CHAT_AGENTS,
-  BOT_CLI_ONLY_AGENTS,
   BOT_AGENTS,
   BOT_HOME_MODES,
   BotHomeModeSchema,
   botHomeMode,
-  isBotNativeChatAgent,
   BOT_NEW_AGENT_PRIORITY,
   BotAgentReadSchema,
   BOT_NAME_MAX_LENGTH,
@@ -36,7 +33,6 @@ export {
   BOT_ITEMS_STALE_CHOICES,
   BotSchema,
   type BotAgent,
-  type BotNativeChatAgent,
   type BotHomeMode,
   type BotItemsStale,
   type BotMember,

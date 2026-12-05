@@ -6,7 +6,6 @@ import { tookOverLabel, type TookOverNotice } from '../../../../shared/native-ch
 import {
   BOT_HANDED_PAIRED_WORKSPACES_MAX,
   botHomeMode,
-  isBotNativeChatAgent,
   type Bot
 } from '../../../../shared/bot-types'
 import { BotTakeOverParams } from '../../../../shared/rpc-contract/bots-params'
@@ -60,13 +59,6 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
         throw refused(error)
       }
     } else {
-      if (!isBotNativeChatAgent(bot.agent)) {
-        throw refused(
-          new InvalidArgumentError(
-            `${bot.agent} supports CLI mode only and cannot open a side chat.`
-          )
-        )
-      }
       sessionId = await startBotSession(runtime, bot, {
         actsFor: { actsFor: [...OWNER_ACTS_FOR] }
       })

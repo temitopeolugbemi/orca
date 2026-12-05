@@ -23,12 +23,8 @@ import {
   type AgentChatPermissionMode
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { agentPermissionHasTerminalChoice } from '../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
-import {
-  isBotAgent,
-  isBotNativeChatAgent,
-  type BotAgent,
-  type BotHomeMode
-} from '../../../../shared/bot-types'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isBotAgent, type BotAgent, type BotHomeMode } from '../../../../shared/bot-types'
 import { keptSetupCatalog } from '../../../../shared/agent-launch/picker/agent-launch-kept-setup-catalog'
 import { botLaunchFromChoices, type BotLaunch } from '../../../../shared/bots/bot-launch'
 import type { BotPermissionIntent } from './use-bot-agent-setup'
@@ -43,10 +39,10 @@ export type BotAgentSetup = {
 type Projection = { signature: string; entry: AgentPickerEntry; draft: AgentPickerDraft }
 
 export function botAgentPermissionModes(
-  agent: BotAgent,
+  agent: TuiAgent,
   homeMode?: BotHomeMode
 ): readonly AgentChatPermissionMode[] {
-  if (homeMode === 'cli' || !isBotNativeChatAgent(agent)) {
+  if (homeMode === 'cli') {
     return AGENT_CHAT_PERMISSION_MODES.filter((mode) =>
       agentPermissionHasTerminalChoice(agent, mode)
     )
@@ -56,7 +52,7 @@ export function botAgentPermissionModes(
 
 /** The bot's permission override where `agent` offers it; otherwise the agent's default. */
 function permissionOn(
-  agent: BotAgent,
+  agent: TuiAgent,
   homeMode: BotHomeMode | undefined,
   mode: AgentChatPermissionMode | undefined
 ): AgentChatPermissionMode | undefined {
@@ -65,8 +61,7 @@ function permissionOn(
 
 /** What a pick in the bot's picker keeps: the choices made, and nothing for what follows the defaults. */
 export function botAgentSetupFromDraft(agent: BotAgent, draft: AgentPickerDraft): BotAgentSetup {
-  const homeMode: BotHomeMode =
-    !isBotNativeChatAgent(agent) || draft.surface === 'terminal' ? 'cli' : 'ui'
+  const homeMode: BotHomeMode = draft.surface === 'terminal' ? 'cli' : 'ui'
   const launch = botLaunchFromChoices(draft.choices)
   const { permissionMode } = draft.choices
   return {
@@ -108,9 +103,7 @@ const chatDefaultFieldDot = (
 )
 
 function entrySurfaces(entry: AgentPickerEntry, allowCli: boolean): AgentPickerEntry['surfaces'] {
-  const supportsUi =
-    isBotNativeChatAgent(entry.agent) &&
-    (entry.surfaces.includes('chat') || entry.rows.some(agentMenuRowSupportsChat))
+  const supportsUi = entry.surfaces.includes('chat') || entry.rows.some(agentMenuRowSupportsChat)
   const supportsCli =
     (allowCli || !supportsUi) &&
     (entry.surfaces.includes('terminal') ||
@@ -297,12 +290,8 @@ export function BotAgentLaunchPicker({
         return
       }
       const targetEntry = entry ?? entries.find((candidate) => candidate.agent === agent)
-      const targetSurface =
-        surface ??
-        targetEntry?.defaultSurface ??
-        (!isBotNativeChatAgent(agent) ? 'terminal' : 'chat')
-      const homeMode: BotHomeMode =
-        !isBotNativeChatAgent(agent) || targetSurface === 'terminal' ? 'cli' : 'ui'
+      const targetSurface = surface ?? targetEntry?.defaultSurface ?? 'chat'
+      const homeMode: BotHomeMode = targetSurface === 'terminal' ? 'cli' : 'ui'
       if (agent !== value.agent || (value.homeMode !== undefined && homeMode !== value.homeMode)) {
         // Another agent's row: its own defaults, and the bot's permission where it offers it.
         const permissionMode = permissionOn(agent, homeMode, carried)

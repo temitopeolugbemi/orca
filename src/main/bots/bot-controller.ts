@@ -33,7 +33,7 @@ import {
   writeBotAvatarImage
 } from './bot-avatar-revision'
 import { allocateBotHome, makeBotsHome } from './bot-home-workspace'
-import { assertValidBotHomeModeAgent, newBotRecord } from './bot-new-record'
+import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 
 /** Where a new bot came from, kept on its record. */
@@ -223,7 +223,6 @@ export class BotController {
         assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
       }
       const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
-      assertValidBotHomeModeAgent(botHomeMode(updated), updated.agent)
       if (botHomeMode(bot) === 'ui' && botHomeMode(updated) === 'cli') {
         updated.chatSessionId = null
       }

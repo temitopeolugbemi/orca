@@ -8,9 +8,7 @@ import {
 } from '../agent-launch/picker/agent-launch-picker-rows'
 import {
   BOT_AGENTS,
-  BOT_NATIVE_CHAT_AGENTS,
   BOT_NEW_AGENT_PRIORITY,
-  isBotNativeChatAgent,
   type Bot,
   type BotAgent,
   type BotHomeMode
@@ -48,9 +46,6 @@ function botAgentOnHost(
   agent: BotAgent,
   model: Extract<BotAgentMenuModel, { state: 'settled' }>
 ): BotNewChatAgent {
-  if (!isBotNativeChatAgent(agent)) {
-    return { agent, unavailable: 'not-on-host' }
-  }
   const own = model.rows.filter((entry) => entry.agent === agent)
   if (own.length === 0) {
     return {
@@ -74,14 +69,11 @@ function botAgentSupportsUiOnHost(
   model: Extract<BotAgentMenuModel, { state: 'settled' }>,
   installedOnly: boolean
 ): boolean {
-  return (
-    isBotNativeChatAgent(agent) &&
-    model.rows.some(
-      (row) =>
-        row.agent === agent &&
-        agentMenuRowSupportsChat(row) &&
-        (!installedOnly || agentMenuRowReady(row))
-    )
+  return model.rows.some(
+    (row) =>
+      row.agent === agent &&
+      agentMenuRowSupportsChat(row) &&
+      (!installedOnly || agentMenuRowReady(row))
   )
 }
 
@@ -101,24 +93,17 @@ function botAgentSupportsCliOnHost(
   )
 }
 
-/** The bot's own agent first, then every other native-chat agent enabled here; each unavailable
- *  one says why, including CLI-only bot agents that cannot open structured side sessions. */
+/** The bot's own agent first, then every other agent enabled here; each unavailable one says why,
+ *  as agent rows do. With none enabled, the bot's own agent as it stands here, so the list is never
+ *  empty. Only the bot's own while the menu is still learning the host. */
 export function botNewChatAgents(
   bot: Pick<Bot, 'agent'>,
   model: BotAgentMenuModel
 ): BotNewChatAgent[] {
   if (model.state === 'loading') {
-    return [
-      isBotNativeChatAgent(bot.agent)
-        ? { agent: bot.agent }
-        : { agent: bot.agent, unavailable: 'not-on-host' }
-    ]
+    return [{ agent: bot.agent }]
   }
-  const candidates: BotAgent[] = [
-    bot.agent,
-    ...BOT_NATIVE_CHAT_AGENTS.filter((agent) => agent !== bot.agent)
-  ]
-  const enabled = candidates
+  const enabled = [bot.agent, ...BOT_AGENTS.filter((agent) => agent !== bot.agent)]
     .filter((agent) => botAgentEnabledOnHost(agent, model.rows))
     .map((agent) => botAgentOnHost(agent, model))
     .filter((entry) => entry.agent === bot.agent || entry.unavailable !== 'not-installed')
@@ -192,7 +177,7 @@ export function botAgentAvailability(
   if (off) {
     return { kind: 'unavailable', reason: 'off' }
   }
-  if (mode === 'cli' || !isBotNativeChatAgent(agent)) {
+  if (mode === 'cli') {
     return {
       kind: 'unavailable',
       reason: model.detection.detectedIds === null ? 'check-failed' : 'not-installed'

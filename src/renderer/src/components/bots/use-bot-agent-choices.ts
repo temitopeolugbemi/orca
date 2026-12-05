@@ -15,7 +15,6 @@ import {
 import {
   BotHomeModeSchema,
   isBotAgent,
-  isBotNativeChatAgent,
   type BotAgent,
   type BotHomeMode
 } from '../../../../shared/bot-types'
@@ -176,13 +175,7 @@ export function useBotAgentMenu(
     [model, current, installedOnly]
   )
   const uiChoices = useMemo(
-    () =>
-      botAgentChoices(
-        model,
-        current && isBotNativeChatAgent(current) ? current : undefined,
-        installedOnly,
-        'ui'
-      ),
+    () => botAgentChoices(model, current, installedOnly, 'ui'),
     [model, current, installedOnly]
   )
   const cliChoices = useMemo(
@@ -213,7 +206,7 @@ export function useBotAgentMenu(
     }
     const sameRemoteAgent = candidate !== undefined && candidate === remoteDefaults.defaultAgent
     return {
-      homeMode: candidate && !isBotNativeChatAgent(candidate) ? 'cli' : mode,
+      homeMode: mode,
       agent: candidate,
       ...(sameRemoteAgent && remoteDefaults.defaultLaunch
         ? { launch: remoteDefaults.defaultLaunch }
@@ -227,11 +220,10 @@ export function useBotAgentMenu(
   const defaultsForAgent = useCallback(
     (agent: BotAgent): DefaultBotAgentSetup => {
       const configured = resolveConfiguredBotHomeMode(agent, effectiveSettings, model)
-      const homeMode: BotHomeMode = !isBotNativeChatAgent(agent)
-        ? 'cli'
-        : model.state === 'settled' &&
-            !choicesForMode(configured).includes(agent) &&
-            choicesForMode(configured === 'cli' ? 'ui' : 'cli').includes(agent)
+      const homeMode: BotHomeMode =
+        model.state === 'settled' &&
+        !choicesForMode(configured).includes(agent) &&
+        choicesForMode(configured === 'cli' ? 'ui' : 'cli').includes(agent)
           ? configured === 'cli'
             ? 'ui'
             : 'cli'

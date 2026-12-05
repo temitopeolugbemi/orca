@@ -3,12 +3,7 @@ import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   newChatPermissionMode
 } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import {
-  isBotNativeChatAgent,
-  type Bot,
-  type BotAgent,
-  type BotNativeChatAgent
-} from '../../shared/bot-types'
+import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
 import { explicitStructuredLaunchSeedOptions } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -24,7 +19,7 @@ export function botStartOptions(
   background: boolean
 ): Record<string, string> {
   const own = botLaunchSeedOptions(bot.launch)
-  if (!background || own?.model || !isBotNativeChatAgent(bot.agent)) {
+  if (!background || own?.model) {
     return own ?? {}
   }
   return {
@@ -35,7 +30,7 @@ export function botStartOptions(
 
 export function resolveBotSessionLaunchOptions(
   settings: () => LaunchSettings,
-  bot: Pick<Bot, 'launch' | 'permissionMode'> & { agent: BotNativeChatAgent },
+  bot: Pick<Bot, 'launch' | 'permissionMode'> & { agent: BotAgent },
   background: boolean
 ): { launch: Record<string, string>; options: Record<string, string> } {
   const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)

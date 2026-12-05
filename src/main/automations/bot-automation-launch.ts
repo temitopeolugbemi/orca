@@ -8,7 +8,7 @@ import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
-import { botHomeMode, isBotNativeChatAgent, type Bot } from '../../shared/bot-types'
+import { botHomeMode, type Bot } from '../../shared/bot-types'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { AutomationBotLauncher, AutomationLaunch } from './launch/automation-launch'
@@ -151,12 +151,6 @@ export function createBotAutomationDispatcher(
   threads?: BotRunThreads
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
-    const botAgent = target.bot.agent
-    if (!isBotNativeChatAgent(botAgent)) {
-      throw new Error(
-        `${target.bot.name} uses ${botAgent} (CLI-only) and cannot run a structured chat automation.`
-      )
-    }
     const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
     const text =
@@ -194,7 +188,7 @@ export function createBotAutomationDispatcher(
                 {
                   worktreeId: target.workspaceId,
                   sessionId: send.sessionId,
-                  agent: botAgent,
+                  agent: target.bot.agent,
                   bot: { kind: 'bot', botId: target.bot.id }
                 },
                 run.title

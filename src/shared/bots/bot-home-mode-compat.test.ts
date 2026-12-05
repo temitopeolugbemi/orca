@@ -1,17 +1,7 @@
 import { expect, it } from 'vitest'
 import { makeTestBot } from './bot.test-fixture'
-import { normalizePersistedBots, splitBotsByOlderBuildSupport } from '../bot-types'
+import { normalizePersistedBots } from '../bot-types'
 import { botHomeMode } from './bot-record-schemas'
-
-it('saves a bot on a CLI-only agent where an older build, after a rollback, cannot drop it', () => {
-  const nativeBot = makeTestBot({ id: 'bot-claude', agent: 'claude', homeMode: 'cli' })
-  const cliOnlyBot = makeTestBot({ id: 'bot-aider', agent: 'aider', homeMode: 'cli' })
-
-  const { readable, newer } = splitBotsByOlderBuildSupport([nativeBot, cliOnlyBot])
-
-  expect(readable.map((bot) => bot.id)).toEqual(['bot-claude'])
-  expect(newer.map((bot) => bot.id)).toEqual(['bot-aider'])
-})
 
 it('opens Home in the UI for a bot saved before homeMode existed', () => {
   const saved = JSON.parse(JSON.stringify(makeTestBot({ id: 'bot-old' })))

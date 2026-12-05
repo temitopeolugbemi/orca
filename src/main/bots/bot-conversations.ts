@@ -1,5 +1,5 @@
 // Where a connector conversation for a bot runs: a native chat in the bot's home, while the bot takes conversations.
-import { botHomeMode, isBotNativeChatAgent, type Bot } from '../../shared/bot-types'
+import { botHomeMode, type Bot } from '../../shared/bot-types'
 import {
   CONNECTOR_MAX_WORK_LINKS,
   ConnectorWorkLink
@@ -28,11 +28,6 @@ export function botConversations(deps: {
       const bot = find(botId)
       if (!bot) {
         throw new Error('bot_not_found')
-      }
-      if (!isBotNativeChatAgent(bot.agent)) {
-        throw new Error(
-          `${bot.name} uses ${bot.agent} (CLI-only) and cannot open a structured connector chat.`
-        )
       }
       const sessionId =
         kind === 'bot-chat' && botHomeMode(bot) === 'ui'

@@ -5,13 +5,7 @@ import {
   TUI_AGENT_AUTO_PICK_ORDER
 } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import { randomMascotAvatar } from '../../shared/bot-avatar'
-import {
-  isBotAgent,
-  isBotNativeChatAgent,
-  type Bot,
-  type BotAgent,
-  type BotHomeMode
-} from '../../shared/bot-types'
+import { isBotAgent, type Bot, type BotAgent, type BotHomeMode } from '../../shared/bot-types'
 import {
   botAgentChoices,
   newBotAgent,
@@ -31,19 +25,10 @@ export type ResolvedBotCreateParams = BotCreateParams & {
   homeMode: BotHomeMode
 }
 
-export function assertValidBotHomeModeAgent(homeMode: BotHomeMode, agent: BotAgent): void {
-  if (homeMode === 'ui' && !isBotNativeChatAgent(agent)) {
-    throw new Error(`${agent} supports CLI mode only and cannot open a UI Home chat.`)
-  }
-}
-
-function pickFirstEnabledBotAgent(disabled: ReadonlySet<string>, homeMode?: BotHomeMode): BotAgent {
+function pickFirstEnabledBotAgent(disabled: ReadonlySet<string>): BotAgent {
   return (
     TUI_AGENT_AUTO_PICK_ORDER.find(
-      (agent): agent is BotAgent =>
-        !disabled.has(agent) &&
-        isBotAgent(agent) &&
-        (homeMode !== 'ui' || isBotNativeChatAgent(agent))
+      (agent): agent is BotAgent => !disabled.has(agent) && isBotAgent(agent)
     ) ?? 'claude'
   )
 }
@@ -56,13 +41,7 @@ export function resolveBotCreateDefaults(
 ): ResolvedBotCreateParams {
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   const defaultSetup = resolveDefaultBotAgentSetup(settings, model)
-  const effectiveHomeMode: BotHomeMode | undefined =
-    input.homeMode ??
-    (options?.offerDefaultHomeMode
-      ? input.agent !== undefined && !isBotNativeChatAgent(input.agent)
-        ? 'cli'
-        : options.offerDefaultHomeMode
-      : undefined)
+  const effectiveHomeMode: BotHomeMode | undefined = input.homeMode ?? options?.offerDefaultHomeMode
   let homeMode: BotHomeMode
   let agent: BotAgent
 
@@ -83,16 +62,11 @@ export function resolveBotCreateDefaults(
       (modeChoices.length > 0
         ? (newBotAgent(modeChoices, configuredDefault) ?? modeChoices[0])
         : undefined) ??
-      (optimisticAgent && (homeMode === 'cli' || isBotNativeChatAgent(optimisticAgent))
-        ? optimisticAgent
-        : undefined) ??
-      (configuredDefault &&
-      isBotAgent(configuredDefault) &&
-      !disabled.has(configuredDefault) &&
-      (homeMode === 'cli' || isBotNativeChatAgent(configuredDefault))
+      optimisticAgent ??
+      (configuredDefault && isBotAgent(configuredDefault) && !disabled.has(configuredDefault)
         ? configuredDefault
         : undefined) ??
-      pickFirstEnabledBotAgent(disabled, homeMode)
+      pickFirstEnabledBotAgent(disabled)
   } else {
     const modeChoices = model ? botAgentChoices(model, undefined, true, defaultSetup.homeMode) : []
     const fromChoices =
@@ -105,23 +79,15 @@ export function resolveBotCreateDefaults(
         : undefined)
     if (fromChoices) {
       agent = fromChoices
-      homeMode =
-        defaultSetup.homeMode === 'ui' && !isBotNativeChatAgent(agent)
-          ? 'cli'
-          : defaultSetup.homeMode
+      homeMode = defaultSetup.homeMode
     } else {
       const optimistic = resolveDefaultBotAgentSetup(settings)
       agent = optimistic.agent ?? pickFirstEnabledBotAgent(disabled)
       homeMode = optimistic.agent
         ? optimistic.homeMode
         : resolveConfiguredBotHomeMode(agent, settings, model)
-      if (homeMode === 'ui' && !isBotNativeChatAgent(agent)) {
-        homeMode = 'cli'
-      }
     }
   }
-
-  assertValidBotHomeModeAgent(homeMode, agent)
 
   const launchDefaults = resolveBotAgentLaunchDefaults(agent, homeMode, settings)
   const matchesDefault = defaultSetup.agent === agent && defaultSetup.homeMode === homeMode

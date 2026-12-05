@@ -1,4 +1,4 @@
-import { botHomeMode, isBotNativeChatAgent } from '../../../../shared/bot-types'
+import { botHomeMode } from '../../../../shared/bot-types'
 import {
   BotActivityRead,
   BotAvatarRead,
@@ -33,7 +33,7 @@ import { BOT_KICKOFF_METHODS } from './bots-kickoff'
 import { releaseDeletedBotLinks } from './bots-home-release'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
-import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
+import { defineMethod, type RpcContext } from '../core'
 import { botSkillProjectViews, relinkBotSkills } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView, linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
@@ -53,13 +53,7 @@ async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   const before = context.runtime.bots.list().find((entry) => entry.id === params.botId)
   if (before) {
-    const nextAgent = params.updates.agent ?? before.agent
     const nextHomeMode = params.updates.homeMode ?? botHomeMode(before)
-    if (nextHomeMode === 'ui' && !isBotNativeChatAgent(nextAgent)) {
-      throw new InvalidArgumentError(
-        `${nextAgent} supports CLI mode only and cannot open a UI Home chat.`
-      )
-    }
     if (botHomeMode(before) === 'ui' && nextHomeMode === 'cli' && before.chatSessionId) {
       await runtimeBotChats(context.runtime).retire(before.id)
     }
@@ -284,11 +278,6 @@ export const BOT_METHODS = [
         throw new Error('bot_not_found')
       }
       const onAgent = botOnAgent(bot, params.agent)
-      if (!isBotNativeChatAgent(onAgent.agent)) {
-        throw new InvalidArgumentError(
-          `${onAgent.agent} supports CLI mode only and cannot start a structured chat session.`
-        )
-      }
       // Like a blank page: an empty chat already open is the new chat, not one more.
       const empty = await openEmptyBotChat(runtimeBotChatTreeHost(runtime), onAgent).catch(
         (error: unknown) => {

@@ -1,6 +1,6 @@
 // Where a bot automation run's prompt goes: a new conversation in the bot's home, its Chat, or a chat it names.
 import { randomUUID } from 'node:crypto'
-import { botHomeMode, isBotNativeChatAgent, type Bot } from '../../shared/bot-types'
+import { botHomeMode, type Bot } from '../../shared/bot-types'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -106,11 +106,6 @@ export function botAutomationSessions(
       if (!chat && homeIfGone) {
         const sanitizedRun = withoutConversation(run)
         if (botHomeMode(bot) === 'cli') {
-          if (!isBotNativeChatAgent(bot.agent)) {
-            throw new Error(
-              `${bot.name} uses ${bot.agent} (CLI-only) and cannot start a structured chat session.`
-            )
-          }
           return startConversation(bot, {
             text,
             title: sanitizedRun?.automationRun?.automation.name ?? bot.name,

@@ -3,7 +3,7 @@ import { readAgentPickerLaunchSupport } from '@/components/agent/agent-launch-pi
 import { botHostTarget } from '@/lib/bot-hosts'
 import { readModelMenuCatalog } from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
 import { modelMenuRequestContext } from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'
-import { botHomeMode, isBotNativeChatAgent, type Bot } from '../../../../../shared/bot-types'
+import { botHomeMode, type Bot } from '../../../../../shared/bot-types'
 import { botSettingsModelLabel } from './bot-settings-model-label'
 
 export function useBotSettingsModel(
@@ -11,7 +11,7 @@ export function useBotSettingsModel(
   worktreeId: string
 ) {
   const target = botHostTarget(hostId)
-  const structuredSupported = botHomeMode({ homeMode }) === 'ui' && isBotNativeChatAgent(agent)
+  const structuredSupported = botHomeMode({ homeMode }) === 'ui'
   const scope = JSON.stringify([hostId, worktreeId, agent, structuredSupported])
   const inherited = !launch?.model && structuredSupported
   const [answer, setAnswer] = useState<{
@@ -32,7 +32,7 @@ export function useBotSettingsModel(
     [scope]
   )
   useEffect(() => {
-    if (!inherited || !isBotNativeChatAgent(agent)) {
+    if (!inherited) {
       return
     }
     const controller = new AbortController()

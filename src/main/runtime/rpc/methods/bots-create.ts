@@ -1,6 +1,6 @@
 // `bots.create`: the owner's New bot, in Orca (desktop or phone). A bot only proposes one
 // (`bots.createOffer`); creating from its card records the new bot against that card.
-import { botHomeMode, isBotNativeChatAgent } from '../../../../shared/bot-types'
+import { botHomeMode } from '../../../../shared/bot-types'
 import { BotCreate } from '../../../../shared/rpc-contract/bots-params'
 import { botFirstKickoff } from '../../../../shared/bots/bot-import'
 import { botMadeForWorkspacesKickoff } from '../../../../shared/bots/bot-made-for-workspaces'
@@ -71,11 +71,6 @@ export const BOT_CREATE_METHOD = defineMethod({
     }
     if (botHomeMode(bot) === 'cli') {
       return { bot, kickoffPrompt }
-    }
-    if (!isBotNativeChatAgent(bot.agent)) {
-      throw new InvalidArgumentError(
-        `${bot.agent} supports CLI mode only and cannot open a UI Home chat.`
-      )
     }
     // Trigger the bot's opening turn: first-run rules turn kickoffPrompt into a greeting tailored
     // to its origin (workspace takeover, imported bot migration, shared link, or template).

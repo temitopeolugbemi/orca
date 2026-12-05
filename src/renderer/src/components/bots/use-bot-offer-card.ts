@@ -5,7 +5,7 @@ import { useAppStore } from '@/store'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useTranslate } from '@/i18n/use-translate'
 import { createBot, openBotHomeTabById } from '@/lib/bot-catalog'
-import { botHomeMode, isBotNativeChatAgent, type Bot } from '../../../../shared/bot-types'
+import { botHomeMode, type Bot } from '../../../../shared/bot-types'
 import { botHostHas } from '@/lib/bot-host-status'
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import {
@@ -206,11 +206,7 @@ export function useBotOfferCard({
   const agent = offer.proposal.agent ?? (explicit ? proposer.agent : undefined)
   const createTarget = explicit ? destination : undefined
   const createAgent = offer.proposal.agent ?? proposer.agent
-  const createHomeMode = !isBotNativeChatAgent(createAgent)
-    ? ('cli' as const)
-    : offer.proposal.agent === undefined
-      ? botHomeMode(proposer)
-      : undefined
+  const createHomeMode = offer.proposal.agent === undefined ? botHomeMode(proposer) : undefined
   const templateHost = createTarget?.hostId ?? proposer.hostId
   const options = {
     templatePackages: botHostHas(templateHost, BOTS_TEMPLATES_RUNTIME_CAPABILITY),
