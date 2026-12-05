@@ -1,3 +1,4 @@
+// A bot's general settings, one subpage each: its agent and model, and its permissions.
 import { Check } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confirm'
@@ -130,54 +131,28 @@ export function BotPermissionSettings({
     ? (supportedModes.find((candidate) => candidate === bot.permissionMode) ??
       (supportedModes.includes('ask') ? 'ask' : null))
     : null
+  // An agent that asks no approvals only ever runs with full access.
   const current: AgentChatPermissionMode | null = asksNoApprovals ? 'full-access' : saved
   const modes: readonly AgentChatPermissionMode[] = asksNoApprovals
     ? ['full-access']
     : supportedModes
-  const options: readonly (AgentChatPermissionMode | null)[] = asksNoApprovals
-    ? ['full-access']
-    : [null, ...modes]
   const picked = (on: boolean): React.ReactNode =>
     on ? <Check aria-hidden className="size-4 text-foreground" /> : null
-  const handleRadioKeyDown = (
-    event: React.KeyboardEvent<HTMLButtonElement>,
-    value: AgentChatPermissionMode | null
-  ): void => {
-    if (asksNoApprovals || options.length <= 1) {
-      return
-    }
-    const forward = event.key === 'ArrowDown' || event.key === 'ArrowRight'
-    const backward = event.key === 'ArrowUp' || event.key === 'ArrowLeft'
-    if (!forward && !backward) {
-      return
-    }
-    event.preventDefault()
-    const index = Math.max(0, options.indexOf(value))
-    const nextIndex = (index + (forward ? 1 : -1) + options.length) % options.length
-    const nextValue = options[nextIndex] ?? null
-    const radios = event.currentTarget
-      .closest('[role="radiogroup"]')
-      ?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
-    radios?.[nextIndex]?.focus()
-    void update({ permissionMode: nextValue })
-  }
   const choice = (
     key: string,
-    value: AgentChatPermissionMode | null,
     on: boolean,
-    row: Omit<React.ComponentProps<typeof SettingsInsetRow>, 'end' | 'onOpen'>
+    row: Omit<React.ComponentProps<typeof SettingsInsetRow>, 'end' | 'onOpen'>,
+    select: () => void
   ): React.JSX.Element => (
     <button
       key={key}
       type="button"
       role="radio"
       aria-checked={on}
-      tabIndex={asksNoApprovals ? -1 : on ? 0 : -1}
       data-row-icon={row.icon ? '' : undefined}
       disabled={asksNoApprovals}
-      onClick={() => void update({ permissionMode: value })}
-      onKeyDown={(event) => handleRadioKeyDown(event, value)}
-      className="block w-full text-left outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none"
+      onClick={select}
+      className="block w-full text-left outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 disabled:pointer-events-none"
     >
       <SettingsInsetRow {...row} wrapDetail end={picked(on)} />
     </button>
@@ -197,20 +172,30 @@ export function BotPermissionSettings({
       >
         {asksNoApprovals
           ? null
-          : choice('inherit', null, current === null, {
-              title: t('settings.bots.permissionSameAsChats', 'Same as chats'),
-              detail: t(
-                'settings.bots.permissionSameAsChatsDescription',
-                'Starts like any new chat, from your chat permission setting.'
-              )
-            })}
+          : choice(
+              'inherit',
+              current === null,
+              {
+                title: t('settings.bots.permissionSameAsChats', 'Same as chats'),
+                detail: t(
+                  'settings.bots.permissionSameAsChatsDescription',
+                  'Starts like any new chat, from your chat permission setting.'
+                )
+              },
+              () => void update({ permissionMode: null })
+            )}
         {modes.map((mode) => {
           const Icon = NATIVE_CHAT_PERMISSION_MODE_ICONS[mode]
-          return choice(mode, mode, current === mode, {
-            icon: <Icon />,
-            title: nativeChatPermissionModeLabel(mode, t),
-            detail: nativeChatPermissionModeDescription(mode, bot.agent, t)
-          })
+          return choice(
+            mode,
+            current === mode,
+            {
+              icon: <Icon />,
+              title: nativeChatPermissionModeLabel(mode, t),
+              detail: nativeChatPermissionModeDescription(mode, bot.agent, t)
+            },
+            () => void update({ permissionMode: mode })
+          )
         })}
       </SettingsInsetGroup>
     </div>

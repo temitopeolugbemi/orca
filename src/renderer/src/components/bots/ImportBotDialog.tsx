@@ -35,7 +35,7 @@ import {
 } from './ImportBotExportFields'
 import { importPickKey, ImportBotSourceTitle } from './ImportBotSourceTitle'
 import { NewBotPictureButton } from './NewBotPictureButton'
-import { useNewBotAgentMenu } from './use-bot-agent-choices'
+import { useBotAgentMenu } from './use-bot-agent-choices'
 import { useBotCreateHost } from './bot-create-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { useBotAgentSetup } from './use-bot-agent-setup'
@@ -65,7 +65,7 @@ export function ImportBotDialog({
   const [exported, setExported] = useState<ImportBotExport>(NO_EXPORT)
   // Follows the picked bot until the owner types one.
   const [typedName, setTypedName] = useState<string | null>(null)
-  const menu = useNewBotAgentMenu(hostId, open)
+  const menu = useBotAgentMenu(hostId, open)
   const { choices } = menu
   const agentSetup = useBotAgentSetup(menu, hostId)
   const picture = useNewBotPicture(useNewBotHostLooks(hostId))
@@ -269,6 +269,7 @@ export function ImportBotDialog({
             </BotNameSuggestion>
           ) : null}
         </NewBotPictureButton>
+        {/* New bot's own Computer and Agent fields, so both dialogs pick where a bot runs the same way. */}
         {again ? null : (
           <BotRunsOnPicker
             hostChoice={hostChoice}
@@ -282,11 +283,9 @@ export function ImportBotDialog({
           />
         )}
         {picks.length > 0 ? (
-          <Button
+          <button
             type="button"
-            variant="link-muted"
-            size="inline"
-            className="-mt-1 self-start justify-self-start"
+            className="-mt-1 self-start justify-self-start rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none"
             disabled={creating}
             onClick={() => {
               setTypedName(null)
@@ -296,7 +295,7 @@ export function ImportBotDialog({
             {fromExport
               ? t('bots.import.back', 'Back')
               : t('bots.import.fromExport', 'From export')}
-          </Button>
+          </button>
         ) : null}
         {exporting ? (
           <div className="space-y-2">

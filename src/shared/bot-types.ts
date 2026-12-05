@@ -98,10 +98,12 @@ export function newBotName(requested: string, bots: readonly { name: string }[])
   return name
 }
 
+/** Every Slack workspace the bot is in, first one first. */
 export function botSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>): BotSlackLink[] {
   return bot.slackApps ?? (bot.slack ? [bot.slack] : [])
 }
 
+/** Every Linear workspace the bot takes requests in, first one first. */
 export function botLinearWorkspaces(
   bot: Pick<Bot, 'linear' | 'linearWorkspaces'>
 ): BotLinearLink[] {
@@ -115,7 +117,10 @@ export function botHasConnector(
   return botSlackApps(bot).length > 0 || botLinearWorkspaces(bot).length > 0 || bot.github !== null
 }
 
-/** Tags pre-workspace Slack members with the bot's first workspace when one exists. */
+/**
+ * Slack people saved before workspaces, tagged with the bot's first Slack workspace, the only one
+ * there was. Untouched without a Slack workspace (they show on a row of their own).
+ */
 export function withSlackMembersTagged<T extends Pick<Bot, 'members' | 'slack' | 'slackApps'>>(
   bot: T
 ): T {
@@ -133,6 +138,7 @@ export function withSlackMembersTagged<T extends Pick<Bot, 'members' | 'slack' |
       }
 }
 
+/** The Slack people allowed to ask the bot in one of its Slack workspaces. */
 export function slackMembersOf(
   bot: Pick<Bot, 'slack' | 'slackApps'> & { members: readonly BotMember[] },
   teamId: string
@@ -147,6 +153,7 @@ export function botMemberSource(member: BotMember): string {
   return member.source ?? 'slack'
 }
 
+/** The people one connector's service lets ask the bot. */
 export function botMembersFrom(members: readonly BotMember[], source: string): BotMember[] {
   return members.filter((member) => botMemberSource(member) === source)
 }
@@ -164,12 +171,15 @@ export function withoutBotMember(members: readonly BotMember[], key: BotMemberKe
   )
 }
 
+/** The Linear people allowed to ask the bot in one Linear workspace. */
 export function linearMembersOf(members: readonly BotMember[], workspaceId: string): BotMember[] {
   return botMembersFrom(members, 'linear').filter((member) => member.workspaceId === workspaceId)
 }
 
-/** Expands pre-org GitHub members into each active installation so later orgs start empty
- *  and removals stay per-org. */
+/**
+ * GitHub people saved before orgs had rows, put in each org the bot is in now (`installationIds`,
+ * less the removed ones), so an org added later starts with nobody and a removal is per org.
+ */
 export function withGitHubMembersTagged<T extends Pick<Bot, 'members' | 'github'>>(
   bot: T,
   installationIds: readonly string[]
