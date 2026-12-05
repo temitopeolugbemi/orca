@@ -8,7 +8,7 @@ import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
-import { botHomeMode, type Bot } from '../../shared/bot-types'
+import type { Bot } from '../../shared/bot-types'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { AutomationBotLauncher, AutomationLaunch } from './launch/automation-launch'
@@ -37,6 +37,7 @@ export type BotAutomationSessions = {
       run?: BotRunFields
       /** Admission after session preparation, right before its opening message; throws to refuse. */
       beforeFirstMessage?: () => void | Promise<void>
+      /** Asked synchronously right before delivery can start; false withdraws the message. */
       beforeDelivery?: () => boolean
       /** Recorded before the conversation starts. */
       actsFor: BotConversationActsFor
@@ -56,6 +57,7 @@ export type BotAutomationSessions = {
   /** Stops the agent of a finished run's own conversation now, unless someone watches it or it owes
    *  work; replying later resumes it. Never rejects. */
   release(sessionId: string): Promise<void>
+  /** The bot's Chat, created on first use. */
   sendToChat(bot: Bot, text: string, run?: BotRunFields): Promise<BotRunSend>
 }
 
@@ -97,7 +99,8 @@ export type BotRunThreads = {
   release?(conversation: ConversationKey): void
 }
 
-/** Thread routing: join the owning chat, adopt the thread in a new chat, or post back without adopting. */
+/** Where a run that answers in its event's thread goes: into the chat that owns the thread, its own
+ *  chat that takes the thread, or a chat that leaves the thread alone and posts its result there. */
 type ThreadRoute =
   | { kind: 'owner'; conversation: ConversationKey; chat: LinkableChat }
   | { kind: 'take' }
@@ -127,7 +130,12 @@ async function threadRoute(
   return { kind: 'owner', conversation: event.threadOwner.conversation, chat: owner }
 }
 
-/** Resolves thread result delivery (`'thread'`, `{ linearIssue }`, or `'none'` for manual or unbound runs). */
+/**
+ * Where a run that answers in the event's thread sends its result. A linked Slack or GitHub thread
+ * posts the final message itself; a Linear issue takes it as the bot's comment. Run now replays the
+ * last event for its prompt only, so it, and an event the cloud bound to no thread, keeps the result
+ * in its own conversation.
+ */
 function threadResults(
   threads: BotRunThreads | undefined,
   run: Pick<AutomationRun, 'event' | 'trigger'>,
@@ -268,7 +276,7 @@ export function createBotAutomationDispatcher(
                 fields,
                 automation.bot?.chat?.homeIfGone
               )
-            : runsIn === 'chat' && botHomeMode(target.bot) === 'ui'
+            : runsIn === 'chat'
               ? await sessions.sendToChat(target.bot, text, fields)
               : await sessions.startConversation(target.bot, {
                   text,
@@ -291,22 +299,22 @@ export function createBotAutomationDispatcher(
       if (!gate.open()) {
         throw error
       }
-      const notStarted =
-        automationRun && (destination.kind !== 'chat' || botHomeMode(target.bot) !== 'cli')
-          ? {
-              destination,
-              card: {
-                kind: 'automation-run-not-started' as const,
-                run: automationRun,
-                actsFor: [...OWNER_ACTS_FOR],
-                error: notStartedError(error),
-                ...(error instanceof BotSessionRefusedError ? { refusal: error.data.refusal } : {}),
-                text,
-                at: Date.now()
-              }
-            }
-          : undefined
-      results.couldNotStart(target.bot, automation, notStarted)
+      results.couldNotStart(
+        target.bot,
+        automation,
+        automationRun && {
+          destination,
+          card: {
+            kind: 'automation-run-not-started',
+            run: automationRun,
+            actsFor: [...OWNER_ACTS_FOR],
+            error: notStartedError(error),
+            ...(error instanceof BotSessionRefusedError ? { refusal: error.data.refusal } : {}),
+            text,
+            at: Date.now()
+          }
+        }
+      )
       throw error
     }
     // A new conversation whose opening message was withdrawn has no turn to watch.

@@ -1,5 +1,6 @@
-// `bots.agentChoices`: the agents this host's New bot offers and picks first for remote clients
-// (such as a phone), using the same rows and host facts as the desktop New bot menu.
+// `bots.agentChoices`: the agents this host's New bot offers, and the one it picks first, for a client
+// that can't read this host's agent menu itself (a phone). Same rows, filter and pick as the desktop's
+// New bot, from this host's own facts.
 import type { AgentSessionAgentAvailability } from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
 import {
   buildNewTabAgentMenuRows,
@@ -10,18 +11,11 @@ import {
   botAgentChoices,
   botAgentsNotRunnable,
   newBotAgent,
-  readyBotDefaultAgent,
-  resolveDefaultBotAgentSetup
+  readyBotDefaultAgent
 } from '../../../../shared/bots/bot-agent-choices'
-import type { BotHomeMode } from '../../../../shared/bot-types'
 import { nativeChatPreferenceFor } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import { BotAgentChoices } from '../../../../shared/rpc-contract/bots-lifecycle-params'
-import type { BotCreateParams } from '../../../../shared/rpc-contract/bots-params'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import {
-  resolveBotCreateDefaults,
-  type ResolvedBotCreateParams
-} from '../../../bots/bot-new-record'
 import { getActivePolicyRefreshState } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   detectAgentsOnHost,
@@ -32,11 +26,9 @@ import { hostDetectionOptions } from './preflight/preflight'
 
 // The first health snapshot probes every agent; past this the answer goes out without it.
 const AVAILABILITY_WAIT_MS = 10_000
-const CREATE_AVAILABILITY_WAIT_MS = 2_500
 
 function availabilitySnapshot(
-  runtime: OrcaRuntimeService,
-  waitMs = AVAILABILITY_WAIT_MS
+  runtime: OrcaRuntimeService
 ): Promise<ReadonlyMap<string, AgentSessionAgentAvailability> | null> {
   return new Promise((resolve) => {
     let release: (() => void) | null = null
@@ -50,7 +42,7 @@ function availabilitySnapshot(
       release?.()
       resolve(agents)
     }
-    const timer = setTimeout(() => settle(null), waitMs)
+    const timer = setTimeout(() => settle(null), AVAILABILITY_WAIT_MS)
     release = runtime.subscribeStructuredAgentAvailability((agents) =>
       settle(new Map(agents.map((entry) => [entry.agent, entry])))
     )
@@ -61,16 +53,13 @@ function availabilitySnapshot(
   })
 }
 
-export async function hostBotAgentMenuModel(
-  runtime: OrcaRuntimeService,
-  waitMs = AVAILABILITY_WAIT_MS
-) {
+export async function hostBotAgentChoices(runtime: OrcaRuntimeService) {
   const settings = runtime.requireStore().getSettings()
   const [detected, roster] = await Promise.all([
     detectAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, hostDetectionOptions(runtime)).catch(
       () => null
     ),
-    availabilitySnapshot(runtime, waitMs)
+    availabilitySnapshot(runtime)
   ])
   const detectedIds = detected?.filter(isTuiAgent) ?? null
   // As the desktop's menu reads a host's published health: absent or refused can't chat there.
@@ -106,40 +95,11 @@ export async function hostBotAgentMenuModel(
     offerAgentSetup: true,
     hostPlatform: process.platform
   })
+  const model = { state: 'settled' as const, rows, detection: { detectedIds } }
+  const agents = botAgentChoices(model)
   return {
-    settings,
-    model: { state: 'settled' as const, rows, detection: { detectedIds } }
-  }
-}
-
-export async function resolveHostBotCreateParams(
-  runtime: OrcaRuntimeService,
-  input: BotCreateParams,
-  options?: { fromShare?: boolean; offerDefaultHomeMode?: BotHomeMode }
-): Promise<ResolvedBotCreateParams> {
-  const hasHomeMode = input.homeMode !== undefined || options?.offerDefaultHomeMode !== undefined
-  const needsHostModel = input.agent === undefined || !hasHomeMode
-  const { settings, model } = needsHostModel
-    ? await hostBotAgentMenuModel(runtime, CREATE_AVAILABILITY_WAIT_MS)
-    : { settings: runtime.requireStore().getSettings(), model: undefined }
-  return resolveBotCreateDefaults(input, settings, model, options)
-}
-
-export async function hostBotAgentChoices(runtime: OrcaRuntimeService) {
-  const { settings, model } = await hostBotAgentMenuModel(runtime)
-  const defaultSetup = resolveDefaultBotAgentSetup(settings, model)
-  const defaultAgent =
-    defaultSetup.agent ??
-    newBotAgent(
-      botAgentChoices(model, undefined, true, defaultSetup.homeMode),
-      readyBotDefaultAgent(model, settings.defaultTuiAgent, defaultSetup.homeMode)
-    )
-  return {
-    agents: botAgentChoices(model),
-    defaultAgent,
-    defaultHomeMode: defaultSetup.homeMode,
-    ...(defaultSetup.launch ? { defaultLaunch: defaultSetup.launch } : {}),
-    ...(defaultSetup.permissionMode ? { defaultPermissionMode: defaultSetup.permissionMode } : {}),
+    agents,
+    defaultAgent: newBotAgent(agents, readyBotDefaultAgent(model, settings.defaultTuiAgent)),
     // Why each bot agent a card asks for can't run here as it is now, for that card; one New bot
     // only offers to install first counts as not installed. Older hosts omit it.
     unavailable: botAgentsNotRunnable(model)

@@ -3,11 +3,7 @@ import { Check } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confirm'
 import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
-import {
-  BotAgentLaunchPicker,
-  botAgentPermissionModes,
-  type BotAgentSetup
-} from '@/components/bots/BotAgentLaunchPicker'
+import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
 import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
@@ -19,24 +15,22 @@ import {
   SettingsInsetRow
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotChat, openBotHomeTab } from '@/lib/bot-catalog'
-import type { AgentChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { chatAsksNoApprovals } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { botHomeMode, type Bot, type BotHomeMode } from '../../../../../shared/bot-types'
+import { openBotChat } from '@/lib/bot-catalog'
+import {
+  AGENT_CHAT_PERMISSION_MODES,
+  type AgentChatPermissionMode
+} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  agentChatPermissionModes,
+  chatAsksNoApprovals,
+  savedChatPermissionMode
+} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useBotSettingsModel } from './use-bot-settings-model'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
-
-function sameLaunch(left: Bot['launch'], right: Bot['launch']): boolean {
-  const optionsOf = (launch: Bot['launch']) =>
-    Object.entries(launch?.options ?? {}).sort(([a], [b]) => a.localeCompare(b))
-  return (
-    (left?.model ?? null) === (right?.model ?? null) &&
-    JSON.stringify(optionsOf(left)) === JSON.stringify(optionsOf(right))
-  )
-}
 
 /** Agent and model: the picker, under its label at any width; switching agents asks first. */
 export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
@@ -45,36 +39,22 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
   const confirmAgentSwitch = useConfirmBotAgentSwitch()
-  const currentHomeMode = botHomeMode(bot)
   // The permission has its own subpage; the picker sets the agent and what it runs on.
-  const setAgentSetup = async ({ agent, homeMode, launch }: BotAgentSetup): Promise<void> => {
-    const nextHomeMode: BotHomeMode = homeMode ?? currentHomeMode
-    if (agent === bot.agent && nextHomeMode === currentHomeMode && sameLaunch(launch, bot.launch)) {
+  const setAgentSetup = async ({ agent, launch }: BotAgentSetup): Promise<void> => {
+    if (agent === bot.agent) {
+      if (JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
+        await update({ launch: launch ?? null })
+      }
       return
     }
-    if (agent === bot.agent && nextHomeMode === currentHomeMode) {
-      await update({ launch: launch ?? null })
-      return
-    }
-    if (agent !== bot.agent && !(await confirmAgentSwitch(bot, agent))) {
-      return
-    }
-    const supportedPermissions = botAgentPermissionModes(agent, nextHomeMode)
-    const clearPerm = Boolean(
-      bot.permissionMode && !supportedPermissions.includes(bot.permissionMode)
-    )
-    const updated = await update({
-      agent,
-      homeMode: nextHomeMode,
-      launch: launch ?? null,
-      ...(clearPerm ? { permissionMode: null } : {})
-    })
-    if (!updated) {
+    if (
+      !(await confirmAgentSwitch(bot, agent)) ||
+      !(await update({ agent, launch: launch ?? null }))
+    ) {
       return
     }
     // The Home Chat starts fresh now, not on its next message, so its tab already runs the new agent.
-    const reopened = nextHomeMode === 'cli' ? openBotHomeTab(updated) : openBotChat(updated)
-    await reopened.catch((error: unknown) => toast.error(botErrorMessage(error)))
+    await openBotChat(bot).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
   return (
     <SettingsInsetGroup>
@@ -91,12 +71,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
         <BotAgentLaunchPicker
           model={menu.model}
           choices={menu.choices}
-          value={{
-            agent: bot.agent,
-            homeMode: currentHomeMode,
-            launch: bot.launch,
-            permissionMode: bot.permissionMode
-          }}
+          value={{ agent: bot.agent, launch: bot.launch, permissionMode: bot.permissionMode }}
           worktreeId={worktreeId}
           defaultModelHint={defaultModelHint}
           withPermission={false}
@@ -116,19 +91,17 @@ export function BotPermissionSettings({
   update: Update
 }): React.JSX.Element {
   const t = useTranslate()
-  const homeMode = botHomeMode(bot)
-  const supportedModes = botAgentPermissionModes(bot.agent, homeMode)
-  const asksNoApprovals =
-    (homeMode === 'ui' && chatAsksNoApprovals(bot.agent)) || supportedModes.length === 0
-  const saved = bot.permissionMode
-    ? (supportedModes.find((candidate) => candidate === bot.permissionMode) ??
-      (supportedModes.includes('ask') ? 'ask' : null))
-    : null
+  const support = agentChatPermissionModes(bot.agent)
+  const asksNoApprovals = chatAsksNoApprovals(bot.agent)
+  const saved =
+    support && bot.permissionMode
+      ? savedChatPermissionMode(support, bot.permissionMode)
+      : bot.permissionMode
   // An agent that asks no approvals only ever runs with full access.
-  const current: AgentChatPermissionMode | null = asksNoApprovals ? 'full-access' : saved
+  const current: AgentChatPermissionMode | null = asksNoApprovals ? 'full-access' : (saved ?? null)
   const modes: readonly AgentChatPermissionMode[] = asksNoApprovals
     ? ['full-access']
-    : supportedModes
+    : (support?.modes ?? AGENT_CHAT_PERMISSION_MODES)
   const picked = (on: boolean): React.ReactNode =>
     on ? <Check aria-hidden className="size-4 text-foreground" /> : null
   const choice = (

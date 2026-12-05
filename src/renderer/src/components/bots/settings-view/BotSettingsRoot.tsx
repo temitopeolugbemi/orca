@@ -1,3 +1,4 @@
+// The settings view's root: the bot's card, then Agent, Schedule, Soul and memory, Access and Notifications, then Delete.
 import { useContext, useState } from 'react'
 import {
   Activity,
@@ -22,16 +23,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { useAccessRequests } from '@/lib/bot-access-requests'
 import { useAppStore } from '@/store'
-import { rowLabel } from '../../agent/launch-menu/agent-menu-row-presentation'
 import { nativeChatPermissionModeLabel } from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
-import { chatAsksNoApprovals } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import {
-  botHomeMode,
-  botMembersFrom,
-  tidyUpSupported,
-  type Bot
-} from '../../../../../shared/bot-types'
-import { botAgentPermissionModes } from '../BotAgentLaunchPicker'
+  agentChatPermissionModes,
+  chatAsksNoApprovals,
+  savedChatPermissionMode
+} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { botMembersFrom, tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
 import { botLookAround, lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
 import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
@@ -85,15 +83,13 @@ function useAccessValues(bot: Bot): { connectors: string; whoCanAsk: string } {
 }
 
 function permissionLine(bot: Bot, t: ReturnType<typeof useTranslate>): string {
-  const homeMode = botHomeMode(bot)
-  if (homeMode === 'ui' && chatAsksNoApprovals(bot.agent)) {
+  if (chatAsksNoApprovals(bot.agent)) {
     return nativeChatPermissionModeLabel('full-access', t)
   }
-  const modes = botAgentPermissionModes(bot.agent, homeMode)
+  const support = agentChatPermissionModes(bot.agent)
   const mode =
-    modes.length && bot.permissionMode
-      ? (modes.find((candidate) => candidate === bot.permissionMode) ??
-        (modes.includes('ask') ? 'ask' : bot.permissionMode))
+    support && bot.permissionMode
+      ? savedChatPermissionMode(support, bot.permissionMode)
       : bot.permissionMode
   return mode
     ? nativeChatPermissionModeLabel(mode, t)
@@ -354,11 +350,7 @@ export function BotSettingsRoot({
         <SettingsInsetRow
           icon={<BotIcon />}
           title={t('settings.bots.agent', 'Agent')}
-          value={
-            botHomeMode(bot) === 'cli'
-              ? rowLabel({ kind: 'cli', agent: bot.agent }, t)
-              : botAgentLabel(bot.agent)
-          }
+          value={botAgentLabel(bot.agent)}
           page="agent"
           onOpen={() => open('agent')}
         />

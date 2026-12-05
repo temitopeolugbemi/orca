@@ -1,5 +1,6 @@
-// Creates a bot from the reviewed SOUL.md seed, then applies this host's template catalog:
-// selected skills, paused schedules, and a first-chat setup note for triggers and connectors.
+// Create from a built-in template: the bot is made from the owner's reviewed seed (SOUL.md), then gets the
+// template's package from this host's own catalog: the skills the owner kept, schedules turned off, and
+// a setup note offering its event automations and connectors in its first chat.
 import type { Bot } from '../../shared/bot-types'
 import { BOT_OWN_SKILLS_FOLDER } from '../../shared/bots/bot-package'
 import { botTemplate, type BotTemplate } from '../../shared/bots/bot-templates'
@@ -66,8 +67,9 @@ export function botTemplateCreation(
   if (!template) {
     return { params, finish: async (bot) => bot }
   }
+  const agent = params.agent ?? 'claude'
   return {
-    params,
+    params: { ...params, agent },
     origin: { templateId: template.id },
     finish: (bot) => applyBotPackage(deps, bot, templatePackage(template, fromTemplate.skills))
   }

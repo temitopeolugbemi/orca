@@ -15,7 +15,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { createBot, openBotHomeTab, readHostBots } from '@/lib/bot-catalog'
-import { BOT_NAME_MAX_LENGTH, botHomeMode, type Bot } from '../../../../shared/bot-types'
+import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../shared/bot-types'
 import {
   BOT_IMPORT_APP_LABELS,
   botNameFromExportFolder,
@@ -164,7 +164,6 @@ export function ImportBotDialog({
         createBot(hostId, {
           name: trimmedName,
           ...agentSetup.setup,
-          homeMode: botHomeMode(agentSetup.setup),
           avatar: picture.avatar,
           avatarColor: picture.avatarColor,
           avatarOutfit: picture.avatarOutfit,

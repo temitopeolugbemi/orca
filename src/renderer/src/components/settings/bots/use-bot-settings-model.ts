@@ -3,17 +3,16 @@ import { readAgentPickerLaunchSupport } from '@/components/agent/agent-launch-pi
 import { botHostTarget } from '@/lib/bot-hosts'
 import { readModelMenuCatalog } from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
 import { modelMenuRequestContext } from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'
-import { botHomeMode, type Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '../../../../../shared/bot-types'
 import { botSettingsModelLabel } from './bot-settings-model-label'
 
 export function useBotSettingsModel(
-  { agent, homeMode, hostId, launch }: Pick<Bot, 'agent' | 'homeMode' | 'hostId' | 'launch'>,
+  { agent, hostId, launch }: Pick<Bot, 'agent' | 'hostId' | 'launch'>,
   worktreeId: string
 ) {
   const target = botHostTarget(hostId)
-  const structuredSupported = botHomeMode({ homeMode }) === 'ui'
-  const scope = JSON.stringify([hostId, worktreeId, agent, structuredSupported])
-  const inherited = !launch?.model && structuredSupported
+  const scope = JSON.stringify([hostId, worktreeId, agent])
+  const inherited = !launch?.model
   const [answer, setAnswer] = useState<{
     scope: string
     context: string

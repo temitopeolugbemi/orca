@@ -12,7 +12,6 @@ export function botShareCreateDeps(
     bots: runtime.bots,
     filesystem: localBotHomeFilesystem,
     botsRoot: () => botsRootFolder(),
-    getSettings: () => runtime.requireStore().getSettings(),
     reviewed: async (reviewId) => (await runtime.botShares()).reviewed(reviewId),
     createPausedSchedule: async (bot, schedule) => {
       await runtime.createAutomation(

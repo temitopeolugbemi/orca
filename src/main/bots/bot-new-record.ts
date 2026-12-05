@@ -1,113 +1,10 @@
 // A new bot's record before its home exists: its id, defaults, and what an import made it from.
 import { randomUUID } from 'node:crypto'
-import {
-  normalizeDisabledTuiAgents,
-  TUI_AGENT_AUTO_PICK_ORDER
-} from '../../shared/agent-launch/catalog/tui-agent-selection'
 import { randomMascotAvatar } from '../../shared/bot-avatar'
-import { isBotAgent, type Bot, type BotAgent, type BotHomeMode } from '../../shared/bot-types'
-import {
-  botAgentChoices,
-  newBotAgent,
-  readyBotDefaultAgent,
-  resolveBotAgentLaunchDefaults,
-  resolveConfiguredBotHomeMode,
-  resolveDefaultBotAgentSetup,
-  type BotAgentMenuModel,
-  type BotDefaultAgentSettings
-} from '../../shared/bots/bot-agent-choices'
+import type { Bot } from '../../shared/bot-types'
 import type { BotImportedFrom } from '../../shared/bots/bot-import'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
-
-export type ResolvedBotCreateParams = BotCreateParams & {
-  agent: BotAgent
-  homeMode: BotHomeMode
-}
-
-function pickFirstEnabledBotAgent(disabled: ReadonlySet<string>): BotAgent {
-  return (
-    TUI_AGENT_AUTO_PICK_ORDER.find(
-      (agent): agent is BotAgent => !disabled.has(agent) && isBotAgent(agent)
-    ) ?? 'claude'
-  )
-}
-
-export function resolveBotCreateDefaults(
-  input: BotCreateParams,
-  settings: BotDefaultAgentSettings | null | undefined,
-  model?: BotAgentMenuModel,
-  options?: { fromShare?: boolean; offerDefaultHomeMode?: BotHomeMode }
-): ResolvedBotCreateParams {
-  const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
-  const defaultSetup = resolveDefaultBotAgentSetup(settings, model)
-  const effectiveHomeMode: BotHomeMode | undefined = input.homeMode ?? options?.offerDefaultHomeMode
-  let homeMode: BotHomeMode
-  let agent: BotAgent
-
-  if (input.agent !== undefined && effectiveHomeMode !== undefined) {
-    agent = input.agent
-    homeMode = effectiveHomeMode
-  } else if (input.agent !== undefined) {
-    agent = input.agent
-    homeMode = resolveConfiguredBotHomeMode(agent, settings, model)
-  } else if (effectiveHomeMode !== undefined) {
-    homeMode = effectiveHomeMode
-    const modeChoices = model ? botAgentChoices(model, undefined, true, homeMode) : []
-    const configuredDefault = settings?.defaultTuiAgent
-    const optimisticAgent = resolveDefaultBotAgentSetup(settings).agent
-    agent =
-      (defaultSetup.homeMode === homeMode ? defaultSetup.agent : undefined) ??
-      (model ? readyBotDefaultAgent(model, configuredDefault, homeMode) : undefined) ??
-      (modeChoices.length > 0
-        ? (newBotAgent(modeChoices, configuredDefault) ?? modeChoices[0])
-        : undefined) ??
-      optimisticAgent ??
-      (configuredDefault && isBotAgent(configuredDefault) && !disabled.has(configuredDefault)
-        ? configuredDefault
-        : undefined) ??
-      pickFirstEnabledBotAgent(disabled)
-  } else {
-    const modeChoices = model ? botAgentChoices(model, undefined, true, defaultSetup.homeMode) : []
-    const fromChoices =
-      defaultSetup.agent ??
-      (modeChoices.length > 0
-        ? (newBotAgent(
-            modeChoices,
-            readyBotDefaultAgent(model!, settings?.defaultTuiAgent, defaultSetup.homeMode)
-          ) ?? modeChoices[0])
-        : undefined)
-    if (fromChoices) {
-      agent = fromChoices
-      homeMode = defaultSetup.homeMode
-    } else {
-      const optimistic = resolveDefaultBotAgentSetup(settings)
-      agent = optimistic.agent ?? pickFirstEnabledBotAgent(disabled)
-      homeMode = optimistic.agent
-        ? optimistic.homeMode
-        : resolveConfiguredBotHomeMode(agent, settings, model)
-    }
-  }
-
-  const launchDefaults = resolveBotAgentLaunchDefaults(agent, homeMode, settings)
-  const matchesDefault = defaultSetup.agent === agent && defaultSetup.homeMode === homeMode
-  const launch =
-    input.launch ?? (matchesDefault ? defaultSetup.launch : undefined) ?? launchDefaults.launch
-  const permissionMode =
-    input.permissionMode ??
-    (options?.fromShare
-      ? 'ask'
-      : ((matchesDefault ? defaultSetup.permissionMode : undefined) ??
-        launchDefaults.permissionMode))
-
-  return {
-    ...input,
-    agent,
-    homeMode,
-    ...(launch ? { launch } : {}),
-    ...(permissionMode ? { permissionMode } : {})
-  }
-}
 
 /** What a new bot keeps of the import it was made by; the reply itself goes in its home. */
 function importedFrom({
@@ -119,28 +16,26 @@ function importedFrom({
 
 export function newBotRecord(
   input: BotCreateParams,
-  now: number,
-  settings?: BotDefaultAgentSettings | null
+  now: number
 ): Omit<Bot, 'folder' | 'folderWorkspaceId'> {
-  const resolved = resolveBotCreateDefaults(input, settings)
   return {
     id: randomUUID(),
-    name: resolved.name,
+    name: input.name,
     hostId: LOCAL_EXECUTION_HOST_ID,
-    homeMode: resolved.homeMode,
-    agent: resolved.agent,
-    ...(resolved.launch ? { launch: resolved.launch } : {}),
-    ...(resolved.permissionMode ? { permissionMode: resolved.permissionMode } : {}),
-    avatar: resolved.avatar === undefined ? randomMascotAvatar(null) : resolved.avatar,
-    ...(resolved.avatarColor ? { avatarColor: resolved.avatarColor } : {}),
-    ...(resolved.avatarOutfit ? { avatarOutfit: resolved.avatarOutfit } : {}),
+    agent: input.agent ?? 'claude',
+    ...(input.homeMode ? { homeMode: input.homeMode } : {}),
+    ...(input.launch ? { launch: input.launch } : {}),
+    ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
+    avatar: input.avatar === undefined ? randomMascotAvatar(null) : input.avatar,
+    ...(input.avatarColor ? { avatarColor: input.avatarColor } : {}),
+    ...(input.avatarOutfit ? { avatarOutfit: input.avatarOutfit } : {}),
     paused: false,
     notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
     members: [],
     slack: null,
     chatSessionId: null,
     firstRun: true,
-    ...(resolved.importFrom ? { importedFrom: importedFrom(resolved.importFrom) } : {}),
+    ...(input.importFrom ? { importedFrom: importedFrom(input.importFrom) } : {}),
     linear: null,
     github: null,
     createdAt: now,
