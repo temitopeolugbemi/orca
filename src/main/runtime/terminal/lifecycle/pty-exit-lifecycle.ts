@@ -21,6 +21,7 @@ import { exitedSplitPaneFacts } from './exited-split-pane-rule'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { isOwnerPty } from '../records/pty-audience'
 import { forgetAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
+import { recordBotCliPtyExit } from '../../../bots/bot-cli-session-status'
 
 export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerModelWait {
   protected abstract pruneDisconnectedPtyRecords(): void
@@ -336,6 +337,6 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     if (pty && endedOnItsOwn && !preservesIntentionallyStoppedSurface) {
       this.notePtyEndedOnItsOwn(pty)
     }
-    return retirement
+    return recordBotCliPtyExit(ptyId, processDeathCertified).then(() => retirement)
   }
 }

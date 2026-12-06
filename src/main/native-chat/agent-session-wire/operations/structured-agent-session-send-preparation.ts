@@ -38,6 +38,15 @@ export function rewindInDoubt(record: AgentSessionRecord | null | undefined): bo
 export function structuredAgentSessionSendBlock(
   record: AgentSessionRecord | null
 ): { ok: false; refusal: AgentSessionWireRefusal } | null {
+  if (record?.kind === 'cli') {
+    return {
+      ok: false,
+      refusal: {
+        code: 'agent_session_operation_invalid',
+        message: 'CLI sessions receive input through their terminal.'
+      }
+    }
+  }
   if (rewindInDoubt(record)) {
     return rewindRefusal('outcome-unknown')
   }

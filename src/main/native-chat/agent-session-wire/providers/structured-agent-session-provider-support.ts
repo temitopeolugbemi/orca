@@ -33,10 +33,11 @@ export function adapterSupportsCreateIfDeclared(
 /** Admit registered agents with compatible pinned accounts/handle transports; unsupported chats stay readable. */
 export function agentDrivesSession(
   agents: Pick<StructuredAgentRegistry, 'definition'>,
-  session: Pick<AgentSessionRecord, 'provider' | 'accountHome' | 'providerHandleChain'>
+  session: Pick<AgentSessionRecord, 'provider' | 'accountHome' | 'providerHandleChain' | 'kind'>
 ): boolean {
   const definition = agents.definition(session.provider)
   return (
+    session.kind !== 'cli' &&
     definition !== null &&
     agentPinsAccountHome(definition, session.accountHome) &&
     session.providerHandleChain.every(

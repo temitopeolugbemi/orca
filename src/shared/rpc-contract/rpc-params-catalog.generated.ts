@@ -178,6 +178,7 @@ import {
   BotRemoteOfferReserve,
   BotRemoteOfferSubmit
 } from './bot-remote-offer-params'
+import { BotCliLaunch, BotCliStatus } from './bots-cli-params'
 import {
   ComposioApp,
   ComposioApps,
@@ -1406,6 +1407,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.chats.search': BotChatSearch,
   'bots.chats.seen': BotChatsSeen,
   'bots.chats.unseen': null,
+  'bots.cli.launch': BotCliLaunch,
+  'bots.cli.status': BotCliStatus,
   'bots.composio.add': ComposioBot,
   'bots.composio.app': ComposioApp,
   'bots.composio.apps': ComposioApps,

@@ -1,5 +1,6 @@
 // The spawn assembly's MCP step, for both spawn lanes (window and runtime).
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { takeBotCliSessionSpawn } from '../../bots/bot-cli-session-spawn'
 import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { withTerminalMcpServers, type TerminalMcpPaneLaunch } from './terminal-mcp-launch'
@@ -11,6 +12,7 @@ import { withTerminalMcpServers, type TerminalMcpPaneLaunch } from './terminal-m
  */
 export async function withSpawnTerminalMcpServers(
   spawn: {
+    paneKey?: string | null
     args: { worktreeId?: string }
     envToDelete: string[]
     cwd: string | undefined
@@ -27,7 +29,26 @@ export async function withSpawnTerminalMcpServers(
     shell: AgentStartupShell
     connectionId: string | undefined
   }
-): Promise<{ command: string | undefined; pane: TerminalMcpPaneLaunch | null }> {
+): Promise<{
+  command: string | undefined
+  pane: TerminalMcpPaneLaunch | null
+  skipWorkspaceTrust?: true
+}> {
+  const botCli = takeBotCliSessionSpawn(spawn.paneKey)
+  if (botCli) {
+    if (spawn.preAdoptedStablePane || launch.connectionId || spawn.codexRuntime === 'wsl') {
+      throw new Error('Bot CLI sessions require a new terminal on the bot’s native host.')
+    }
+    const command = await botCli({
+      ...launch,
+      command: 'claude',
+      cwd: spawn.cwd,
+      envToDelete: spawn.envToDelete,
+      servers: [],
+      token: null
+    })
+    return { command, pane: null, skipWorkspaceTrust: true }
+  }
   const sequenced = launch.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
   const result = await withTerminalMcpServers({
     launchAgent: launch.launchAgent,

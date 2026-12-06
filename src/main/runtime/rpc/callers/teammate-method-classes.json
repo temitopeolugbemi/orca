@@ -739,6 +739,8 @@
     "bots.chats.open",
     "bots.chats.seen",
     "bots.chats.unseen",
+    "bots.cli.launch",
+    "bots.cli.status",
     "bots.composio.removeKey",
     "bots.composio.setKey",
     "bots.connect.cancel",

@@ -55,6 +55,7 @@ import type { AgentSessionPendingProviderSwitch } from '../../../../shared/agent
 type WithoutRecord<F extends (...args: never[]) => unknown> = Omit<Parameters<F>[0], 'record'>
 
 export type AgentSessionRecordCommand =
+  | { kind: 'cli-ended'; ptyId: string; now: number }
   | { kind: 'name'; name: string | null; now: number }
   | { kind: 'user-name'; name: string; write: AgentSessionUserNameWrite; now: number }
   | {
@@ -124,6 +125,16 @@ export function applyAgentSessionRecordCommand(
 } {
   let next: AgentSessionRecord
   switch (command.kind) {
+    case 'cli-ended':
+      next =
+        record.kind === 'cli' && record.cli?.ptyId === command.ptyId && record.cli.endedAt === null
+          ? {
+              ...record,
+              cli: { ...record.cli, endedAt: Math.max(command.now, record.cli.startedAt) },
+              updatedAt: command.now
+            }
+          : record
+      break
     case 'name':
       next = setAgentSessionRecordConversationName(record, command.name, command.now)
       break

@@ -1,4 +1,5 @@
 import { AGENT_SESSION_FOUNDING_FENCE } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { CLI_AGENT_SESSION_RECORD_SCHEMA_VERSION } from '../../../../shared/agent-session/lifecycle/records/agent-session-cli'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   AGENT_SESSION_RECORD_SCHEMA_VERSION,
@@ -18,6 +19,7 @@ export type AgentSessionRecordIdentity = Pick<
   | 'forkedFrom'
   | 'conversationName'
   | 'conversationNameSource'
+  | 'cli'
 >
 
 export function agentSessionRecordIdentityFields(
@@ -30,6 +32,14 @@ export function agentSessionRecordIdentityFields(
   const conversationName = normalizeAgentSessionConversationName(identity.conversationName)
   return {
     schemaVersion: AGENT_SESSION_RECORD_SCHEMA_VERSION,
+    // Older readers set aside version 3 rows without treating them as chats.
+    ...(identity.cli
+      ? {
+          schemaVersion: CLI_AGENT_SESSION_RECORD_SCHEMA_VERSION,
+          kind: 'cli' as const,
+          cli: identity.cli
+        }
+      : {}),
     sessionId: identity.sessionId,
     location: identity.location,
     provider: identity.provider,

@@ -1,0 +1,147 @@
+import { randomUUID } from 'node:crypto'
+import { botCliHomePermission } from '../../shared/bots/bot-cli-home'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
+import { makePaneKey } from '../../shared/workspace-layout/stable-pane-id'
+import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { InvalidArgumentError, type RpcContext } from '../runtime/rpc/core'
+import { requireStructuredHostUnlessShuttingDown } from './bot-structured-host'
+import { botWorkspaceSelector } from './bot-chat-session'
+import { botHomeFolder } from './bot-home'
+import { sessionMcpLaunchTools } from '../mcp-servers/session-mcp-launch'
+import { botCliSessionCommand } from './bot-cli-session-command'
+import { prepareBotCliSessionSpawn } from './bot-cli-session-spawn'
+import { assertBotCliSessionOwner } from './bot-cli-session-access'
+import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
+
+export async function launchBotCliSession(context: RpcContext, botId: string) {
+  assertBotCliSessionOwner(context)
+  const { runtime } = context
+  runtime.bots.assertEnabled()
+  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  if (!bot) {
+    throw new InvalidArgumentError('The bot no longer exists.')
+  }
+  if (bot.agent !== 'claude') {
+    throw new InvalidArgumentError('Bot CLI sessions currently support Claude only.')
+  }
+  if (bot.firstRun || bot.shareViewer !== undefined) {
+    throw new InvalidArgumentError(
+      'Finish this bot’s setup in its owner’s chat before starting a CLI session.'
+    )
+  }
+  const permission = botCliHomePermission(bot)
+  if (permission === null) {
+    throw new InvalidArgumentError(
+      'This bot’s permission setting cannot be used in a Claude CLI session.'
+    )
+  }
+  const sessionId = randomUUID()
+  const now = Date.now()
+  const envelope = {
+    sessionId,
+    clientOperationId: mintAgentSessionOperationId(now),
+    expectedRuntimeFence: null,
+    payloadFingerprint: ''
+  }
+  const callerKey = `bot-cli:${bot.id}`
+  const worktree = botWorkspaceSelector(bot)
+  const resolved = await runtime.resolveStructuredAgentSessionCreateIntent({
+    envelope,
+    worktree,
+    agent: 'claude',
+    callerKey
+  })
+  const host = await requireStructuredHostUnlessShuttingDown(runtime)
+  if (!isNativeLocalLocation(resolved.location)) {
+    throw new InvalidArgumentError('Start this bot’s CLI session on its native host.')
+  }
+  const tabId = randomUUID(),
+    leafId = randomUUID()
+  const cli = {
+    botId,
+    ptyId: randomUUID(),
+    terminal: runtime.createPreAllocatedTerminalHandle(),
+    paneKey: makePaneKey(tabId, leafId),
+    startedAt: now,
+    endedAt: null
+  }
+  const { record } = await host.deps.store.founding.commit({
+    sessionId,
+    location: resolved.location,
+    provider: 'claude',
+    accountHome: resolved.accountHome,
+    launchDirectory: botHomeFolder(bot),
+    cli,
+    options: { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission },
+    expectedFence: null,
+    spawnToken: '',
+    claimKeyId: host.deps.claimKeyId,
+    handoffOperationId: null,
+    probe: { outcome: 'indeterminate', reason: 'New CLI session' },
+    hostTab: false,
+    operation: {
+      callerKey,
+      operationId: envelope.clientOperationId,
+      fingerprint: computeAgentSessionPayloadFingerprint({
+        method: 'bots.cli.launch',
+        sessionId,
+        fields: { botId, cli }
+      })
+    },
+    now
+  })
+  let dispatched = false
+  let dispose = () => {}
+  try {
+    const { tools } = await sessionMcpLaunchTools(bot, record, botHomeFolder(bot), {
+      relays: false,
+      isHostMcpEnabled: () =>
+        runtime.bots.list().find((entry) => entry.id === botId)?.hostMcpServers === true
+    })
+    dispose = prepareBotCliSessionSpawn(cli.paneKey, (launch) =>
+      botCliSessionCommand(launch, permission, tools)
+    )
+    const terminal = await runtime.createTerminal(worktree, {
+      startupAgent: 'claude',
+      agentArgs: null,
+      tabId,
+      leafId,
+      sessionId: cli.ptyId,
+      preAllocatedHandle: cli.terminal,
+      requireFreshPane: true,
+      presentation: 'background',
+      activate: false,
+      focus: false,
+      cwd: botHomeFolder(bot),
+      sessionOptions: { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission },
+      isNewSession: true,
+      onPtySpawnDispatched: () => {
+        dispatched = true
+      }
+    })
+    if (terminal.ptyId !== cli.ptyId || terminal.handle !== cli.terminal) {
+      throw new Error('The bot CLI launch returned a different terminal identity.')
+    }
+    if (runtime.getPtyLivenessVerdict(cli.ptyId)?.status === 'exited') {
+      throw new Error('The bot CLI terminal ended during launch.')
+    }
+    return {
+      sessionId,
+      kind: 'cli' as const,
+      ...cli,
+      tools: { servers: tools.servers.map((server) => server.name), appBound: tools.appBound }
+    }
+  } catch (error) {
+    if (!dispatched || runtime.getPtyLivenessVerdict(cli.ptyId)?.status === 'exited') {
+      await host.deps.store.updateRecord(sessionId, {
+        kind: 'cli-ended',
+        ptyId: cli.ptyId,
+        now: Date.now()
+      })
+    }
+    throw error
+  } finally {
+    dispose()
+  }
+}

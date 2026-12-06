@@ -42,19 +42,24 @@ export function getAgentSessionConversation(
   id: string
 ): AgentSessionConversationView | null {
   const record = state.records.get(id)
+  if (record?.kind === 'cli') {
+    return null
+  }
   return record
     ? agentSessionConversationView(record)
     : (state.unreadableRecords.get(id)?.conversation ?? null)
 }
 
 export function hasAgentSessionConversation(state: AgentSessionStoreState, id: string): boolean {
-  return state.records.has(id) || !!state.unreadableRecords.get(id)?.conversation
+  const record = state.records.get(id)
+  return record ? record.kind !== 'cli' : !!state.unreadableRecords.get(id)?.conversation
 }
 
 export function listAgentSessionConversations(
   state: AgentSessionStoreState
 ): AgentSessionConversationView[] {
   return [...state.records.values()]
+    .filter((record) => record.kind !== 'cli')
     .map(agentSessionConversationView)
     .concat(
       [...state.unreadableRecords.values()].flatMap((row) =>

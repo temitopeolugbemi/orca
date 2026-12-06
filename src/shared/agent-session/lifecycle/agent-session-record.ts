@@ -1,4 +1,5 @@
 import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
+import { isStoredAgentSessionKind, type AgentSessionKindFields } from './records/agent-session-cli'
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
 import {
   isAgentSessionRewindRecord,
@@ -117,8 +118,9 @@ export type AgentSessionLease = {
   deathEvidence: AgentSessionDeathEvidence | null
 }
 
-export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
-  schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
+type AgentSessionRecordFields = AgentSessionProviderSwitchFields & AgentSessionKindFields
+
+export type AgentSessionRecord = AgentSessionRecordFields & {
   sessionId: string
   location: AgentSessionExecutionLocation
   /** The agent this session names, whether this build can run it or not. */
@@ -310,7 +312,7 @@ export function isPersistedAgentSessionObservationRecord(
   const record = value
   if (
     !(
-      record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
+      isStoredAgentSessionKind(record) &&
       isAgentSessionId(record.sessionId) &&
       isAgentSessionExecutionLocation(record.location) &&
       isStructuredAgentId(record.provider) &&

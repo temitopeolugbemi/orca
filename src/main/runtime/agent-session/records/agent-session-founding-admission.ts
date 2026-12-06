@@ -75,6 +75,9 @@ export function commitAgentSessionFounding(
     agentSessionOperationKey(operationRow.callerKey, operationRow.operationId),
     operationRow
   )
+  if (record.kind === 'cli') {
+    return { record, disposition: 'created', operationRow }
+  }
   if (request.hostTab === false) {
     setAgentSessionTabVisibility(state, request.sessionId, false, undefined, legacyIds, true)
   } else {
