@@ -145,7 +145,8 @@ export class DaemonServer {
         appVersion: options.appVersion ?? null,
         spawnerExecPath: options.spawnerExecPath ?? null,
         ...(this.providerWork.providerSpawn ? { providerSpawn: true as const } : {}),
-        ...relays.identity
+        ...relays.identity,
+        ...(this.relays.toolRelayFront ? { ptyToolGrants: true as const } : {})
       },
       log: this.log,
       streamDataBatcher: this.streamDataBatcher,
@@ -200,6 +201,7 @@ export class DaemonServer {
       onShutdownRequested: options.onShutdownRequested ?? (() => {})
     })
     this.admission = new DaemonTerminalAdmission({
+      toolRelayFront: this.relays.toolRelayFront,
       host: this.host,
       connections: this.connections,
       endpoint: this.endpoint,
@@ -289,6 +291,7 @@ export class DaemonServer {
       socket,
       request,
       async () =>
+        this.admission.ptyToolGrants.answer(request, client) ??
         answerTerminalLimitRequest(
           request,
           this.terminalPolicy,

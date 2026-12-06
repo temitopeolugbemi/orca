@@ -8,6 +8,7 @@ import {
 import { findAgentSessionSpawnTokenProcesses } from './agent-session-spawn-token-process-scan'
 import { readEchoedAgentSessionSpawnToken } from './agent-session-spawn-token-readback'
 import { providerRelayRunLiveness } from '../../../provider-relay/app-provider-relays'
+import { probeBotCliSession } from '../../../bots/bot-cli-session-recovery'
 
 /**
  * An owner whose run may still be going under the terminal host is this app's to reattach, not an
@@ -40,6 +41,9 @@ export function createStructuredAgentSessionOwnerProbe(
   findSpawnTokenProcesses = findAgentSessionSpawnTokenProcesses
 ): (record: AgentSessionRecord) => Promise<AgentSessionOwnerProbe> {
   return async (record) => {
+    if (record.kind === 'cli') {
+      return (await probeBotCliSession(record, hostId)).probe
+    }
     const kept = await keptRunningProbe(record)
     if (kept) {
       return kept
@@ -94,6 +98,10 @@ export function createStructuredAgentSessionOwnerProbes(
     // Each relayed run asks its own daemon start; the rest answer at once.
     const keptProbes = await Promise.all(records.map(keptRunningProbe))
     for (const [index, record] of records.entries()) {
+      if (record.kind === 'cli') {
+        results.set(record.sessionId, await probeOne(record))
+        continue
+      }
       const owner = record.lease.ownerProcess
       const kept = keptProbes[index]
       if (kept) {

@@ -139,6 +139,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   const launchCommand = rootLaunch?.command ?? viewedCommand
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
   const spawnOptions: PtySpawnOptions = {
+    ...(mcp.ptyToolGrant ? { ptyToolGrant: mcp.ptyToolGrant } : {}),
     cols: args.cols,
     rows: args.rows,
     cwd: input.cwd,

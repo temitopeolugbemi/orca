@@ -1,4 +1,5 @@
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
+import { ptyToolGrantKey, assertPtyToolGrantDaemon } from '../../protocol/daemon-pty-tool-grant'
 import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
@@ -53,6 +54,7 @@ export type DaemonPtySpawnContext = {
 }
 
 export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
+  readonly supportsPtyToolGrants = true as const
   protected abstract takeSnapshotAndCheckpoint(
     sessionId: string,
     opts: {
@@ -158,7 +160,10 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
       }
+      const grant = opts.ptyToolGrant
+      assertPtyToolGrantDaemon(grant, this.client.getDaemonIdentity(), context.attachOnly)
       const payload = {
+        ...(grant ? { ptyToolGrant: grant } : {}),
         sessionId: context.sessionId,
         cols: context.effectiveCols,
         rows: context.effectiveRows,
@@ -207,6 +212,12 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
             opts.signal
           )
         : this.client.request<CreateOrAttachResult>('createOrAttach', payload))
+      if (
+        grant &&
+        created.ptyToolGrantReceipt !== ptyToolGrantKey(context.sessionId, grant.spawnToken)
+      ) {
+        throw new Error('The terminal daemon did not confirm the bot tool grant.')
+      }
       return { ...created, answeringConnection }
     }
 

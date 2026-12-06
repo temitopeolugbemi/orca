@@ -81,6 +81,9 @@ export async function executePtySpawn(
       : 0
     ctx.spawnTiming?.mark('options')
     const validateDispatch = (): void => {
+      if (ctx.spawnOptions.ptyToolGrant && !ctx.provider.supportsPtyToolGrants) {
+        throw new Error('Bot CLI sessions require a terminal daemon with tool grant support.')
+      }
       facts.validateDispatch?.()
       if (ctx.paneSpawnOperation?.mustExist && args.worktreeId && args.tabId && args.leafId) {
         assertPaneStillExists(

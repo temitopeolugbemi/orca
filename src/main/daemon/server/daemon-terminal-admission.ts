@@ -29,6 +29,8 @@ import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { sessionExitCauseLogFields } from '../observability/session-exit-log-fields'
+import { DaemonPtyToolGrants } from '../tool-relay-front/daemon-pty-tool-grants'
+import type { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-front'
 
 type CreateOrAttachRequest = Extract<DaemonRequest, { type: 'createOrAttach' }>
 
@@ -44,6 +46,7 @@ function resolveSpawnAdmissionDeadline(cancelAfterMs: unknown): number {
 }
 
 type DaemonTerminalAdmissionOptions = {
+  toolRelayFront?: DaemonToolRelayFront | null
   host: TerminalHost
   connections: DaemonClientConnections
   endpoint: DaemonEndpointLifecycle
@@ -64,7 +67,11 @@ export class DaemonTerminalAdmission {
   private static readonly INTERACTIVE_OUTPUT_MAX_CHARS = 1024
   private createOrAttachInFlight = 0
 
-  constructor(private readonly options: DaemonTerminalAdmissionOptions) {}
+  readonly ptyToolGrants: DaemonPtyToolGrants
+
+  constructor(private readonly options: DaemonTerminalAdmissionOptions) {
+    this.ptyToolGrants = new DaemonPtyToolGrants(options.toolRelayFront ?? null)
+  }
 
   get inFlight(): number {
     return this.createOrAttachInFlight
@@ -88,6 +95,10 @@ export class DaemonTerminalAdmission {
     let routedSessionId = payload.sessionId
     let result: CreateOrAttachResult
     let spawnPreparation: PendingPtySpawnPreparation | null = null
+    let ptyToolGrantReceipt: string | undefined
+    const keeper = this.ptyToolGrants
+    let held: ReturnType<DaemonPtyToolGrants['begin']> | undefined
+    let hostEntered = false
     try {
       if (
         payload.agentSessionEnsure !== undefined &&
@@ -95,6 +106,16 @@ export class DaemonTerminalAdmission {
           !isAgentSessionSurfaceBinding(payload.agentSessionEnsure.surface))
       ) {
         throw new Error('agent_session_identity_required')
+      }
+      if (payload.ptyToolGrant) {
+        if (
+          attachOnly ||
+          !keeper ||
+          this.options.host.listSessions([payload.sessionId]).length > 0
+        ) {
+          throw new Error('This terminal cannot accept a new bot tool grant.')
+        }
+        held = keeper.begin(payload.sessionId, payload.ptyToolGrant, payload.env)
       }
       spawnPreparation = this.options.preparations.register(
         payload.sessionId,
@@ -114,7 +135,14 @@ export class DaemonTerminalAdmission {
           : payload.historySeed !== undefined
             ? [payload.historySeed]
             : undefined
+      hostEntered = true
       result = await this.options.host.createOrAttach({
+        ...(held
+          ? {
+              onCreationDisposition: (disposition) =>
+                keeper!.disposition(payload.sessionId, held!, disposition)
+            }
+          : {}),
         sessionId: payload.sessionId,
         cols: payload.cols,
         rows: payload.rows,
@@ -155,7 +183,13 @@ export class DaemonTerminalAdmission {
         },
         streamClient: this.createStreamClient(clientId, () => routedSessionId)
       })
+      if (held) {
+        ptyToolGrantReceipt = await keeper!.started(payload.sessionId, held, result)
+      }
     } finally {
+      if (held && !hostEntered) {
+        keeper!.disposition(payload.sessionId, held, { kind: 'no-fork' })
+      }
       if (spawnPreparation) {
         this.options.preparations.finish(payload.sessionId, spawnPreparation)
       }
@@ -187,6 +221,7 @@ export class DaemonTerminalAdmission {
       pid: result.pid
     })
     return {
+      ...(ptyToolGrantReceipt ? { ptyToolGrantReceipt } : {}),
       isNew: result.isNew,
       snapshot: result.snapshot,
       pid: result.pid,

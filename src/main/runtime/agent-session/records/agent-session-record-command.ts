@@ -1,4 +1,8 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  reconcileAgentSessionCli,
+  type CliReconciliation
+} from '../ownership/agent-session-cli-reconciliation'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
 import { withAcquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
@@ -55,6 +59,7 @@ import type { AgentSessionPendingProviderSwitch } from '../../../../shared/agent
 type WithoutRecord<F extends (...args: never[]) => unknown> = Omit<Parameters<F>[0], 'record'>
 
 export type AgentSessionRecordCommand =
+  | { kind: 'cli-reconcile'; reconciliation: CliReconciliation }
   | { kind: 'cli-ended'; ptyId: string; now: number }
   | { kind: 'name'; name: string | null; now: number }
   | { kind: 'user-name'; name: string; write: AgentSessionUserNameWrite; now: number }
@@ -125,6 +130,9 @@ export function applyAgentSessionRecordCommand(
 } {
   let next: AgentSessionRecord
   switch (command.kind) {
+    case 'cli-reconcile':
+      next = reconcileAgentSessionCli(record, command.reconciliation)
+      break
     case 'cli-ended':
       next =
         record.kind === 'cli' && record.cli?.ptyId === command.ptyId && record.cli.endedAt === null

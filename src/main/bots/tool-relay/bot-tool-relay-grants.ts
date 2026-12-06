@@ -93,6 +93,14 @@ export class RelayGrants {
   /** Per-owner host MCP revocation state and monotonic generation to guard async grants. */
   private readonly hostRevocation = new Map<string, { gen: number; active: boolean }>()
 
+  grantPty(owner: string, folders: RelayFolders, generation?: number): string {
+    const token = randomBytes(32).toString('base64url')
+    const stale = generation !== undefined && generation !== this.hostRevocationGeneration(owner)
+    const reach = stale ? (folders.bot ? { bot: folders.bot } : {}) : folders
+    this.set(hashToken(token), { owner, folders: resolvedFolders(reach) })
+    return token
+  }
+
   /** Monotonic host-MCP revocation generation for `owner`. */
   hostRevocationGeneration(owner: string): number {
     return this.hostRevocation.get(owner)?.gen ?? 0
@@ -157,7 +165,7 @@ export class RelayGrants {
    * them. It becomes the owner's current one when the owner has none yet, so new launches share it.
    * Unverified bot grants drop `host` so a daemon's cache can never grant host MCP access blindly.
    */
-  adopt(owner: string, token: string, folders: RelayFolders): void {
+  adopt(owner: string, token: string, folders: RelayFolders, makeCurrent = true): void {
     const safeFolders =
       owner !== MCP_HOST_LIST_RELAY_OWNER && !VERIFIED_HOST_FOLDERS.has(folders)
         ? folders.bot
@@ -165,7 +173,7 @@ export class RelayGrants {
           : {}
         : folders
     this.set(hashToken(token), { owner, folders: resolvedFolders(safeFolders) })
-    if (!this.tokens.has(owner)) {
+    if (makeCurrent && !this.tokens.has(owner)) {
       this.tokens.set(owner, token)
     }
   }

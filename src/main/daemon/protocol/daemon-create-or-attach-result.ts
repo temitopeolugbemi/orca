@@ -7,6 +7,7 @@ import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pt
 import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
 
 export type DaemonCreateOrAttachResult = {
+  ptyToolGrantReceipt?: string
   isNew: boolean
   snapshot: TerminalSnapshot | null
   pid: number | null

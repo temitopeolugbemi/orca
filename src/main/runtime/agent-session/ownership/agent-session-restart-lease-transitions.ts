@@ -2,6 +2,7 @@
 
 import {
   adjudicateAgentSessionRestart,
+  isProvenDeadProbe,
   type AgentSessionOwnerProbe
 } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -13,6 +14,21 @@ export function applyAgentSessionRestartAdjudication(args: {
   now: number
 }): AgentSessionRecord {
   const { record } = args
+  if (
+    record.kind === 'cli' &&
+    !isProvenDeadProbe(args.probe) &&
+    args.probe.outcome !== 'reservation-unused'
+  ) {
+    const live =
+      record.lease.ownerProcess !== null &&
+      args.probe.outcome === 'identity-matched' &&
+      args.probe.matchedOn.includes('process-start-time')
+    return withLease(record, {
+      ...record.lease,
+      unreconciled: false,
+      handoffStage: live ? null : 'recovering'
+    })
+  }
   const adjudication = adjudicateAgentSessionRestart({
     lease: record.lease,
     probe: args.probe,

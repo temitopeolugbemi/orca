@@ -40,11 +40,14 @@ it('launches Same as chats with the chat account and explicit default permission
       '--mcp-config={"mcpServers":{"orca-notes":{"type":"stdio","command":"node","args":["notes.mjs"]}}}',
       ...instructionArgs(result.sessionId)
     ],
-    env: { CLAUDE_CONFIG_DIR: fixture.accountHome, ORCA_BOT_TOOLS_TOKEN: 'fixture-token' },
+    env: {
+      CLAUDE_CONFIG_DIR: fixture.accountHome,
+      ORCA_BOT_TOOLS_TOKEN: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/)
+    },
     cwd: fixture.folder,
     background: true
   })
-  expect(result.tools).toEqual({ servers: ['orca-notes'], appBound: true })
+  expect(result.tools).toEqual({ servers: ['orca-notes'], appBound: false })
 })
 
 it('launches Full access with the chat bypass flag', async () => {

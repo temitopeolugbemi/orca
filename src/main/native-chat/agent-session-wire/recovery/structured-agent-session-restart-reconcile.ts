@@ -7,6 +7,7 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import { classifyStoreFailure } from '../acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { reconcileBotCliSessions } from '../../../bots/bot-cli-session-recovery'
 
 const MAX_RECONCILIATION_PASSES = 8
 
@@ -19,7 +20,19 @@ export function createRestartReconciler(deps: {
   now: () => number
 }): (sessionId?: string) => Promise<AgentSessionWireRefusal | null> {
   const pending = new Map<string | undefined, Promise<void>>()
+  const unreservedCliSessions = new Set(
+    deps.store
+      .listRecords()
+      .filter((record) => record.kind === 'cli' && record.lease.claimStatus === 'released')
+      .map((record) => record.sessionId)
+  )
   return async (sessionId) => {
+    try {
+      await reconcileBotCliSessions(deps.store, sessionId, false, unreservedCliSessions)
+    } catch (error) {
+      const record = sessionId === undefined ? undefined : deps.store.getRecord(sessionId)
+      return classifyStoreFailure(error, record?.lease.runtimeFence ?? null, record)
+    }
     if (!hasUnreconciledLease(deps.store, sessionId)) {
       return null
     }

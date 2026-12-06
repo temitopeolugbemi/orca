@@ -6,6 +6,8 @@ import { readFile } from 'node:fs/promises'
 import type { Socket } from 'node:net'
 import { TOOL_RELAY_FRONT_MAX_HELD } from '../../daemon/tool-relay-front/daemon-tool-relay-front'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
+import { keepsTools, type ToolRelayKeep, type ToolRelayFront } from './bot-tool-relay-keep'
+export type { ToolRelayKeep, ToolRelayFront } from './bot-tool-relay-keep'
 import {
   TOOL_RELAY_FRONT_EVENT,
   type ToolRelayFrontKeptRelay,
@@ -27,13 +29,6 @@ const TOKEN_READ_MS = 5_000
 const FRONT_REQUEST_TIMEOUT_MS = 5_000
 const SERVE_RETRY_MIN_MS = 5_000
 const SERVE_RETRY_MAX_MS = 60_000
-
-/** A launch's front: its loopback origin and the daemon start holding it. */
-export type ToolRelayFront = { origin: string; daemonInstance: string }
-
-/** A chat's launch whose agent the terminal daemon will run in `cwd`, so it may outlive the app.
- * `spawnToken` names the launch attempt, so overlapping launches of one chat keep their own grants. */
-export type ToolRelayKeep = { chatKey: string; cwd: string; spawnToken?: string }
 
 type Watched = {
   stop: () => void
@@ -82,20 +77,20 @@ export class ToolRelayFronts {
    * the one new agents go to. Null where there is none (an older daemon, a remote host),
    * or where that start couldn't keep the agent, so the launch wouldn't run under it.
    */
-  async current({ chatKey, cwd }: ToolRelayKeep): Promise<ToolRelayFront | null> {
+  async current({ chatKey, cwd, pty }: ToolRelayKeep): Promise<ToolRelayFront | null> {
     const route = providerRelayRoute()
-    if (!route || this.closed) {
+    if ((!route && !pty) || this.closed) {
       return traceRelayFallback(route ? 'tool front: relay closed' : 'tool front: no route')
     }
     // A kept agent still running is reattached under its start; any other launch spawns on the current one.
     const kept = keptRunningProviderRelayPid(chatKey) === null ? null : keptProviderRelay(chatKey)
-    const client = kept ? kept.channel.client : await route.current().catch(() => null)
+    const client =
+      pty?.client ?? (kept ? kept.channel.client : await route!.current().catch(() => null))
     if (!client || !(await connected(client))) {
       return traceRelayFallback(client ? 'tool front: daemon unreachable' : 'tool front: no daemon')
     }
-    const identity = client.getDaemonIdentity()
-    const keeps = identity?.toolRelayFront && identity.providerRelay && identity.providerRelayKeep
-    if (!keeps || (!kept && !(await daemonMayRelayIn(client, cwd)))) {
+    const keeps = keepsTools(client, pty)
+    if (!keeps || (!pty && !kept && !(await daemonMayRelayIn(client, cwd)))) {
       return traceRelayFallback(keeps ? 'tool front: folder not relayable' : 'tool front: no keep')
     }
     this.watch(client)

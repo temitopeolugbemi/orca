@@ -13,6 +13,9 @@ import { botCliSessionCommand } from './bot-cli-session-command'
 import { prepareBotCliSessionSpawn } from './bot-cli-session-spawn'
 import { assertBotCliSessionOwner } from './bot-cli-session-access'
 import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
+import { requireBotCliToolDaemon } from './bot-cli-session-tools'
+import { botToolRelay } from './tool-relay/bot-tool-relay'
+import { takeProviderRelayFrontPin } from '../provider-relay/provider-relay-front-pins'
 import { prepareBotCliSessionInstructions } from './bot-cli-session-instructions'
 import {
   reserveBotCliSessionLease,
@@ -62,9 +65,11 @@ export async function launchBotCliSession(context: RpcContext, botId: string) {
   if (!isNativeLocalLocation(resolved.location)) {
     throw new InvalidArgumentError('Start this bot’s CLI session on its native host.')
   }
+  const daemon = await requireBotCliToolDaemon()
   const tabId = randomUUID(),
     leafId = randomUUID()
   const cli = {
+    daemonInstance: daemon.getDaemonIdentity()!.launchNonce,
     botId,
     ptyId: randomUUID(),
     terminal: runtime.createPreAllocatedTerminalHandle(),
@@ -99,14 +104,30 @@ export async function launchBotCliSession(context: RpcContext, botId: string) {
   })
   let dispatched = false
   let dispose = () => {}
+  let spawnToken: string | undefined
   try {
     const instructions = await prepareBotCliSessionInstructions(runtime, bot, record)
+    const reserved = await reserveBotCliSessionLease(host.deps.store, record, host.deps.claimKeyId)
+    spawnToken = reserved.lease.reservedSpawnToken!
     const { tools } = await sessionMcpLaunchTools(bot, record, botHomeFolder(bot), {
-      relays: false,
+      relays: true,
+      spawnToken,
+      relay: {
+        hostRevocationGeneration: (owner) => botToolRelay.hostRevocationGeneration(owner),
+        grant: (owner, folders, options) =>
+          botToolRelay.grant(owner, folders, {
+            ...options,
+            keepFor: {
+              chatKey: sessionId,
+              cwd: botHomeFolder(bot),
+              spawnToken,
+              pty: { client: daemon, ptyId: cli.ptyId }
+            }
+          })
+      },
       isHostMcpEnabled: () =>
         runtime.bots.list().find((entry) => entry.id === botId)?.hostMcpServers === true
     })
-    const reserved = await reserveBotCliSessionLease(host.deps.store, record, host.deps.claimKeyId)
     dispose = prepareBotCliSessionSpawn(cli.paneKey, (launch) =>
       botCliSessionCommand(launch, permission, tools, {
         sessionId,
@@ -161,5 +182,6 @@ export async function launchBotCliSession(context: RpcContext, botId: string) {
     throw error
   } finally {
     dispose()
+    takeProviderRelayFrontPin({ chatKey: sessionId, spawnToken })
   }
 }

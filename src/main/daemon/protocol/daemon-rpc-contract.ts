@@ -31,6 +31,7 @@ import type * as PtyOwnerQueryProtocol from './daemon-pty-owner-query-protocol'
 import type { DaemonHandoverRequest } from './daemon-handover-protocol'
 import type { TerminalSnapshot, TerminalSnapshotReadOptions } from './terminal-snapshot'
 import type { SetLaunchNoteRequest } from './daemon-launch-note-protocol'
+import type { PtyToolGrant, PtyToolGrantRequest } from './daemon-pty-tool-grant'
 
 export type SessionState = 'created' | 'spawning' | 'running' | 'exiting' | 'exited'
 
@@ -47,6 +48,7 @@ export type CreateOrAttachRequest = {
     env?: Record<string, string>
     envToDelete?: string[]
     command?: string
+    ptyToolGrant?: PtyToolGrant
     /** Optional; an old daemon ignores it. */
     startupNotice?: string
     startupCommandDelivery?: StartupCommandDelivery
@@ -255,6 +257,7 @@ export type TakePendingOutputResult = {
 }
 
 export type DaemonRequest =
+  | PtyToolGrantRequest
   | HostedProviderRequest
   | ProviderRelayRequest
   | ToolRelayFrontRequest

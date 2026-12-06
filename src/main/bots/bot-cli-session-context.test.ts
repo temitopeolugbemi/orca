@@ -26,6 +26,11 @@ afterEach(async () => {
 })
 
 it('resolves an orca call from the PTY environment to its bot session', async () => {
+  const begin = fixture.keeper.begin.bind(fixture.keeper)
+  vi.spyOn(fixture.keeper, 'begin').mockImplementation((ptyId, grant, env) => {
+    expect(env?.ORCA_AGENT_SESSION_ID).toBe(grant.sessionId)
+    return begin(ptyId, grant, env)
+  })
   const launched = await launchBotCliSession(fixture.context, fixture.bot.id)
   const { env, envToDelete } = fixture.launches[0]!
   expect(env.ORCA_AGENT_SESSION_ID).toBe(launched.sessionId)

@@ -192,6 +192,8 @@ async function readSessionRecord(
     )
   }
   if (store.getRecord(sessionId)?.kind === 'cli') {
+    const { reconcileBotCliSessions } = await import('../../../../bots/bot-cli-session-recovery')
+    await reconcileBotCliSessions(store, sessionId, true)
     return store.requireWritableRecord(sessionId)
   }
   const found = lookupOrcaAgentSession(conversationRecordReader(store), sessionId)

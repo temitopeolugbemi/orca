@@ -1,6 +1,8 @@
 // The spawn assembly's MCP step, for both spawn lanes (window and runtime).
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { takeBotCliSessionSpawn } from '../../bots/bot-cli-session-spawn'
+import { launchProviderRelayFrontPin } from '../../provider-relay/provider-relay-front-pins'
+import type { PtyToolGrant } from '../../daemon/protocol/daemon-pty-tool-grant'
 import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { withTerminalMcpServers, type TerminalMcpPaneLaunch } from './terminal-mcp-launch'
@@ -32,6 +34,7 @@ export async function withSpawnTerminalMcpServers(
 ): Promise<{
   command: string | undefined
   pane: TerminalMcpPaneLaunch | null
+  ptyToolGrant?: PtyToolGrant
 }> {
   const botCli = takeBotCliSessionSpawn(spawn.paneKey)
   if (botCli) {
@@ -46,7 +49,20 @@ export async function withSpawnTerminalMcpServers(
       servers: [],
       token: null
     })
-    return { command, pane: null }
+    const sessionId = launch.env.ORCA_AGENT_SESSION_ID!
+    const pin = launchProviderRelayFrontPin({ chatKey: sessionId }, launch.env)
+    if (!pin) {
+      throw new Error('The bot CLI launch has no daemon tool grant.')
+    }
+    return {
+      command,
+      pane: null,
+      ptyToolGrant: {
+        ...pin,
+        sessionId,
+        spawnToken: launch.env.ORCA_AGENT_SESSION_SPAWN_TOKEN!
+      }
+    }
   }
   const sequenced = launch.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
   const result = await withTerminalMcpServers({

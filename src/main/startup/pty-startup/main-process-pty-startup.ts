@@ -1,5 +1,8 @@
 import { installProviderProcessHost } from '../../provider-process/provider-process-spawn'
-import { configureKeptToolGrants } from '../../bots/tool-relay/kept-tool-grants'
+import {
+  configureKeptToolGrants,
+  serveKeptToolGrants
+} from '../../bots/tool-relay/kept-tool-grants'
 import {
   adoptExistingLazyRelayClients,
   ensureLazyRelayClient
@@ -142,6 +145,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         // Desktop and serve share one per-machine restore budget (D1 Q1).
         spawnAdmission: resolveTerminalSpawnAdmissionMode()
       })
+      serveKeptToolGrants()
       const { restartLocalTerminalsAfterElevation } =
         await import('../../windows/windows-administrator-restart')
       await restartLocalTerminalsAfterElevation(signal)
@@ -218,6 +222,14 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     void sweepRestoredStatusesAgainstLocalPtys().catch((error) =>
       console.warn('[agent-hooks] restored-status dead-terminal sweep failed:', error)
     )
+    void state.core.runtime
+      ?.ensureStructuredAgentSessionHost()
+      .then(async () => {
+        const { getStructuredAgentSessionHost } =
+          await import('../../native-chat/agent-session-wire/host/structured-agent-session-registry')
+        await getStructuredAgentSessionHost()?.reconcileRestartLeases()
+      })
+      .catch((error: unknown) => console.warn('[bots] CLI session recovery failed:', error))
   })
   return startupServices
 }

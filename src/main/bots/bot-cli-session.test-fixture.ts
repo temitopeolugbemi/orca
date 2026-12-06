@@ -8,13 +8,13 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   openTestAgentSessionRecordStore,
+  closeTestAgentSessionDatabase,
   closeTestAgentSessionRecordStores
 } from '../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { makeTestBot } from './bot.test-fixture'
 import * as home from './bot-home'
 import * as host from './bot-structured-host'
 import * as delivery from '../mcp-servers/terminal/terminal-mcp-delivery'
-import { botToolRelay } from './tool-relay/bot-tool-relay'
 import { writeBotToolServers } from './bot-tools-file'
 import { assemblePtySpawnLaunchOptions } from '../ipc/pty/spawn/spawn-options-assembly'
 import { assemblePtySpawnEnvDeletions } from '../ipc/pty/spawn/spawn-env-deletions'
@@ -28,7 +28,8 @@ import * as processIdentity from '../runtime/agent-session/ownership/agent-sessi
 import { partialRuntimeStore } from '../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { RelayGrants } from './tool-relay/bot-tool-relay-grants'
+import { botCliSessionDaemonFixture } from './bot-cli-session-daemon.test-fixture'
+import { createRestartReconciler } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-reconcile'
 
 export async function botCliSessionFixture() {
   vi.stubEnv('NO_PROXY', undefined)
@@ -42,7 +43,7 @@ export async function botCliSessionFixture() {
   const folder = join(root, 'bot')
   await mkdir(folder)
   await writeBotToolServers(folder, [{ name: 'orca-notes', command: 'node', args: ['notes.mjs'] }])
-  const store = await openTestAgentSessionRecordStore(root)
+  let store = await openTestAgentSessionRecordStore(root)
   const runtime = new OrcaRuntimeService()
   const settings = {
     agentWorkspaceTrustEnabled: false,
@@ -63,13 +64,7 @@ export async function botCliSessionFixture() {
   vi.spyOn(runtime.bots, 'assertEnabled').mockImplementation(() => {})
   vi.spyOn(home, 'botHomeFolder').mockReturnValue(folder)
   vi.spyOn(delivery, 'claudeRefusesMcpConfig').mockResolvedValue(false)
-  const grants = new RelayGrants()
-  grants.adopt(bot.id, 'fixture-token', { bot: folder })
-  vi.spyOn(botToolRelay, 'grant').mockImplementation(async (owner, folders) => ({
-    origin: 'http://127.0.0.1:4100',
-    token: grants.grant(owner, folders)
-  }))
-  vi.spyOn(botToolRelay, 'botOf').mockImplementation((token) => grants.of(token)?.owner ?? null)
+  const daemon = botCliSessionDaemonFixture(bot)
   // The fixture host supplies a real SQL store without starting an app or provider.
   const installed = {
     deps: { store, claimKeyId: 'cli-test' }
@@ -191,6 +186,7 @@ export async function botCliSessionFixture() {
       leaseAtSpawn: store.getRecord(prepared.env!.ORCA_AGENT_SESSION_ID!)?.lease.claimStatus
     })
     options.onPtySpawnDispatched?.()
+    await daemon.spawn(options.sessionId!, prepared.spawnOptions.ptyToolGrant!, prepared.env)
     runtime.registerPty(options.sessionId!, 'folder:w1', null, {
       tabId: options.tabId!,
       leafId: options.leafId!,
@@ -227,11 +223,32 @@ export async function botCliSessionFixture() {
     settings,
     repos,
     bot,
-    store,
+    get store() {
+      return store
+    },
+    keeper: daemon.keeper,
+    front: daemon.front,
+    client: daemon.client,
+    get grants() {
+      return daemon.grants
+    },
+    exitPty: daemon.exitPty,
+    async restart() {
+      daemon.restart()
+      await closeTestAgentSessionDatabase(root)
+      store = await openTestAgentSessionRecordStore(root)
+      installed.deps.store = store
+      return createRestartReconciler({
+        store,
+        probe: async () => ({ outcome: 'indeterminate', reason: 'No native transport' }),
+        now: Date.now
+      })
+    },
     runtime,
     context,
     launches,
     async close() {
+      daemon.close()
       setStructuredAgentSessionHost(null)
       vi.restoreAllMocks()
       vi.unstubAllEnvs()

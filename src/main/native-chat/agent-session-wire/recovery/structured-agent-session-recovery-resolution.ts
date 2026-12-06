@@ -10,6 +10,7 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../../provider-process/provider-process-supervisor'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
+import { reconcileBotCliSession } from '../../../bots/bot-cli-session-recovery'
 
 export type StructuredSessionRecoveryStopSignal = 'SIGTERM' | 'SIGKILL'
 
@@ -43,6 +44,10 @@ export async function resolveStructuredSessionRecovery(
   const record = deps.store.getRecord(sessionId)
   if (record?.lease.handoffStage !== 'recovering') {
     return 'not-applicable'
+  }
+  if (record.kind === 'cli') {
+    const next = await reconcileBotCliSession(deps.store, record)
+    return next.lease.handoffStage === 'recovering' ? 'unresolved' : 'resolved'
   }
   let probe = await deps.probeRecord(record)
   const owner = record.lease.ownerProcess

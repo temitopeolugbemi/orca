@@ -77,22 +77,30 @@ export function reserveAgentSessionOwner(args: {
   }
   return {
     disposition: 'reserved',
-    record: withLease(record, {
-      ...record.lease,
-      runtimeKind: 'native',
-      runtimeFence: decision.nextFence,
-      // Reservations may prove provider resume, never perform writer effects.
-      handoffStage: 'new-owner-proving',
-      provenHandleLinkId: null,
-      ownerProcess: null,
-      reservedSpawnToken: reservation.spawnToken,
-      leaseDeadlineAt: reservation.now + reservation.leaseTtlMs,
-      lastRenewedAt: reservation.now,
-      handoffOperationId: reservation.handoffOperationId,
-      claimKeyId: reservation.claimKeyId,
-      claimStatus: 'reserved',
-      deathEvidence: null
-    })
+    record: withLease(
+      record.kind === 'cli' && record.cli
+        ? {
+            ...record,
+            cli: { ...record.cli, spawnToken: reservation.spawnToken }
+          }
+        : record,
+      {
+        ...record.lease,
+        runtimeKind: 'native',
+        runtimeFence: decision.nextFence,
+        // Reservations may prove provider resume, never perform writer effects.
+        handoffStage: 'new-owner-proving',
+        provenHandleLinkId: null,
+        ownerProcess: null,
+        reservedSpawnToken: reservation.spawnToken,
+        leaseDeadlineAt: reservation.now + reservation.leaseTtlMs,
+        lastRenewedAt: reservation.now,
+        handoffOperationId: reservation.handoffOperationId,
+        claimKeyId: reservation.claimKeyId,
+        claimStatus: 'reserved',
+        deathEvidence: null
+      }
+    )
   }
 }
 

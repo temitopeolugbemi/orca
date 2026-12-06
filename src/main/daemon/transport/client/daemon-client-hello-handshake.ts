@@ -171,6 +171,7 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     providerRelayKeep?: unknown
     providerRelayAcks?: unknown
     toolRelayFront?: unknown
+    ptyToolGrants?: unknown
     shellStartupPlan?: unknown
     launchSocketPath?: unknown
     launchTokenPath?: unknown
@@ -194,6 +195,7 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
       : {}),
     ...(identity.providerRelayAcks === true ? { providerRelayAcks: true as const } : {}),
     ...(identity.toolRelayFront === true ? { toolRelayFront: true as const } : {}),
+    ...(identity.ptyToolGrants === true ? { ptyToolGrants: true as const } : {}),
     ...(identity.shellStartupPlan === true ? { shellStartupPlan: true as const } : {}),
     pid: identity.pid as number,
     startedAtMs: identity.startedAtMs,

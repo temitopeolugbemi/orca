@@ -8,6 +8,7 @@ import type { AgentSessionRecordStore } from '../runtime/agent-session/records/a
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { removeBotCliSessionInstructions } from './bot-cli-session-instructions'
+import { revokeBotCliSessionGrant } from './bot-cli-session-tools'
 
 export async function reserveBotCliSessionLease(
   store: AgentSessionRecordStore,
@@ -64,6 +65,7 @@ export async function endBotCliSession(
   record: AgentSessionRecord,
   probe: Extract<AgentSessionOwnerProbe, { outcome: 'exit-observed' | 'reservation-unused' }>
 ): Promise<void> {
+  await revokeBotCliSessionGrant(record)
   if (!agentSessionLeaseIsReleased(record.lease)) {
     await store
       .evictProvenDeadOwner({

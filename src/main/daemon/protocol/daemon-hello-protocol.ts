@@ -29,6 +29,7 @@ export type DaemonEndpointIdentity = {
   providerRelayAcks?: true
   /** Holds a loopback tool relay front for the agents it keeps (`toolRelayFrontOpen`). */
   toolRelayFront?: true
+  ptyToolGrants?: true
   /** Supports attachment-scoped byte-credit delivery windows (`relayCredit`, `attachmentId`). */
   providerRelayFlowControl?: true
   /** Honors `shellStartupArgs` and interactive startup-command readiness barrier on `createOrAttach`. */

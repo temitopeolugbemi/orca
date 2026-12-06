@@ -17,6 +17,13 @@ import {
 import { RelayGrants, type RelayFolders, type RelayGrant } from './bot-tool-relay-grants'
 import { ToolRelayFronts, type ToolRelayKeep } from './bot-tool-relay-fronts'
 import { keptGrantOwnerFolders } from './kept-tool-grants'
+import {
+  retainPtyGrant,
+  preservePendingPtyGrants,
+  release,
+  type AdoptedRelay,
+  type AdoptedRelays
+} from './bot-tool-relay-keep'
 
 const REVOKE_TIMEOUT_MS = 5_000
 
@@ -31,13 +38,6 @@ export const FRONT_OPEN_BUDGET = TOOL_RELAY_FRONT_MAX_PIPES - 8
 
 /** A grant's address and token; `front` names the daemon start whose front the origin is. */
 export type RelayGrantAnswer = { origin: string; token: string; front?: string }
-
-type AdoptedRelay = {
-  chatKey: string
-  grants: { owner: string; token: string }[]
-  caller?: { owner: string; token: string }
-}
-type AdoptedRelays = { relays: Map<string, AdoptedRelay>; holders: Map<string, number> }
 
 export class KeptRelayGrants {
   private readonly grants = new RelayGrants()
@@ -89,8 +89,16 @@ export class KeptRelayGrants {
     hostRevocationGeneration?: number
   ): Promise<RelayGrantAnswer> {
     const origin = await appOrigin()
-    const token = this.grants.grant(owner, folders, hostRevocationGeneration)
+    const sharedToken = keepFor?.pty
+      ? null
+      : this.grants.grant(owner, folders, hostRevocationGeneration)
     const front = keepFor === undefined ? null : await this.fronts.current(keepFor)
+    if (keepFor?.pty && !front) {
+      throw new Error('The terminal daemon cannot retain bot tools.')
+    }
+    const token = keepFor?.pty
+      ? this.grants.grantPty(owner, folders, hostRevocationGeneration)
+      : sharedToken!
     if (this.fronts.watchedCount > 1) {
       void this.retireGone()
     }
@@ -103,6 +111,7 @@ export class KeptRelayGrants {
       token,
       folders: granted.folders
     })
+    retainPtyGrant(this.adopted, keepFor, owner, token)
     return { origin: front.origin, token, front: front.daemonInstance }
   }
 
@@ -240,7 +249,12 @@ export class KeptRelayGrants {
         }
         held.grants.push({ owner: grant.owner, token: grant.token })
         now.holders.set(grant.token, (now.holders.get(grant.token) ?? 0) + 1)
-        this.grants.adopt(grant.owner, grant.token, folders ?? grant.folders)
+        this.grants.adopt(
+          grant.owner,
+          grant.token,
+          folders ?? grant.folders,
+          !relay.relayId.startsWith('pty:')
+        )
       }
       const caller = relay.caller
       if (caller && ownerFolders(caller.owner) !== null) {
@@ -249,6 +263,7 @@ export class KeptRelayGrants {
       }
       now.relays.set(relay.relayId, held)
     }
+    preservePendingPtyGrants(earlier, now)
     // What this start no longer holds (its agents ended) goes, unless another start holds it.
     const callers = new Map([...now.relays.values()].map((relay) => [relay.chatKey, relay]))
     for (const relay of earlier?.relays.values() ?? []) {
@@ -268,8 +283,12 @@ export class KeptRelayGrants {
       ?.all()
       .catch(() => null)
     for (const client of all ? this.fronts.retireAllBut(new Set(all)) : []) {
+      const tokens = this.adopted.get(client)?.holders.keys() ?? []
       this.adopt(client, [])
       this.adopted.delete(client)
+      for (const token of tokens) {
+        this.forgetUnheld(token)
+      }
     }
   }
 
@@ -328,17 +347,6 @@ export class KeptRelayGrants {
     this.grants.clear()
     this.adopted.clear()
   }
-}
-
-/** One fewer relay holds the token; true when none does any more. */
-function release(adopted: AdoptedRelays, token: string): boolean {
-  const count = (adopted.holders.get(token) ?? 1) - 1
-  if (count > 0) {
-    adopted.holders.set(token, count)
-    return false
-  }
-  adopted.holders.delete(token)
-  return true
 }
 
 /** A revoked owner's grants and callers leave this start's records (the app already ended them). */

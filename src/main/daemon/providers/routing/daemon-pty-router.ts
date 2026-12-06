@@ -28,6 +28,7 @@ import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 
 export class DaemonPtyRouter implements IPtyProvider {
+  readonly supportsPtyToolGrants = true as const
   private current: DaemonPtyAdapter
   private legacy: DaemonPtyAdapter[]
   private sessionAdapters = new Map<string, DaemonPtyAdapter>()

@@ -7,6 +7,8 @@ export type AgentSessionKindFields = {
 }
 
 export type AgentSessionCli = {
+  daemonInstance?: string
+  spawnToken?: string
   botId: string
   ptyId: string
   terminal: string
@@ -21,6 +23,14 @@ export function isAgentSessionCli(value: unknown): value is AgentSessionCli {
   }
   const cli = value as Partial<AgentSessionCli>
   return (
+    (cli.daemonInstance === undefined ||
+      (typeof cli.daemonInstance === 'string' &&
+        cli.daemonInstance.length > 0 &&
+        cli.daemonInstance.length <= 512)) &&
+    (cli.spawnToken === undefined ||
+      (typeof cli.spawnToken === 'string' &&
+        cli.spawnToken.length > 0 &&
+        cli.spawnToken.length <= 512)) &&
     [cli.botId, cli.ptyId, cli.terminal, cli.paneKey].every(
       (id) => typeof id === 'string' && id.length > 0 && id.length <= 512
     ) &&
