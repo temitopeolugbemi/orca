@@ -23,7 +23,6 @@ export function newBotRecord(
     name: input.name,
     hostId: LOCAL_EXECUTION_HOST_ID,
     agent: input.agent ?? 'claude',
-    ...(input.homeMode ? { homeMode: input.homeMode } : {}),
     ...(input.launch ? { launch: input.launch } : {}),
     ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
     avatar: input.avatar === undefined ? randomMascotAvatar(null) : input.avatar,

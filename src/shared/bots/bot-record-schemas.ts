@@ -50,14 +50,6 @@ export const BOT_AGENTS = [
   'dsh'
 ] as const satisfies readonly Exclude<NativeChatAgent, (typeof BOT_HELD_BACK_AGENTS)[number]>[]
 
-export const BOT_HOME_MODES = ['ui', 'cli'] as const
-export type BotHomeMode = (typeof BOT_HOME_MODES)[number]
-export const BotHomeModeSchema = lazyZodSchema(() => z.enum(BOT_HOME_MODES))
-
-export function botHomeMode(bot: { readonly homeMode?: BotHomeMode | undefined }): BotHomeMode {
-  return bot.homeMode === 'cli' ? 'cli' : 'ui'
-}
-
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
 export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((agent) =>
   agent === 'antigravity' ? [] : agent === 'pi' ? [agent, 'antigravity' as const] : [agent]
@@ -156,8 +148,6 @@ export const BotSchema = lazyZodSchema(() =>
     /** The bot's home folder workspace, in the hidden Bots project group. */
     folderWorkspaceId: z.string().min(1),
     agent: z.enum(BOT_AGENTS),
-    /** How the bot's Home opens: structured native chat (`ui`) or CLI terminal (`cli`); absent is `ui`. */
-    homeMode: BotHomeModeSchema.optional().catch(undefined),
     avatar: z.string().nullable(),
     /** The mascot's tile color; absent or null, its own sky blue. Older hosts drop it. */
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),

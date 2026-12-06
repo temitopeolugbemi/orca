@@ -11,9 +11,6 @@ import {
 export {
   BOT_HELD_BACK_AGENTS,
   BOT_AGENTS,
-  BOT_HOME_MODES,
-  BotHomeModeSchema,
-  botHomeMode,
   BOT_NEW_AGENT_PRIORITY,
   BOT_NAME_MAX_LENGTH,
   BOT_HANDED_PAIRED_WORKSPACES_MAX,
@@ -31,7 +28,6 @@ export {
   BOT_ITEMS_STALE_CHOICES,
   BotSchema,
   type BotAgent,
-  type BotHomeMode,
   type BotItemsStale,
   type BotMember,
   type BotNotifications,
