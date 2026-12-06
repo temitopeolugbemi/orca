@@ -2,6 +2,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { InvalidArgumentError, type RpcContext } from '../runtime/rpc/core'
 import { requireStructuredHost } from './bot-structured-host'
 import { assertBotCliSessionOwner } from './bot-cli-session-access'
+import { endBotCliSession } from './bot-cli-session-lease'
 
 export async function recordBotCliPtyExit(ptyId: string, confirmed: boolean): Promise<void> {
   if (!confirmed) {
@@ -12,12 +13,10 @@ export async function recordBotCliPtyExit(ptyId: string, confirmed: boolean): Pr
     return
   }
   for (const record of store.listRecords()) {
-    if (record.kind === 'cli' && record.cli?.ptyId === ptyId && record.cli.endedAt === null) {
-      await store
-        .updateRecord(record.sessionId, { kind: 'cli-ended', ptyId, now: Date.now() })
-        .catch((error: unknown) =>
-          console.warn('[bots] Could not record the CLI session end:', error)
-        )
+    if (record.kind === 'cli' && record.cli?.ptyId === ptyId) {
+      await endBotCliSession(store, record, { outcome: 'exit-observed' }).catch((error: unknown) =>
+        console.warn('[bots] Could not record the CLI session end:', error)
+      )
     }
   }
 }
@@ -36,5 +35,5 @@ export async function readBotCliSessionStatus(context: RpcContext, sessionId: st
     verdict?.status !== 'exited' &&
     verdict?.status !== 'unverifiable' &&
     context.runtime.resolveTerminalIdentity(cli.terminal).live
-  return { sessionId, kind: record.kind, ...cli, live }
+  return { sessionId, kind: record.kind, ...cli, live, lease: record.lease.claimStatus }
 }

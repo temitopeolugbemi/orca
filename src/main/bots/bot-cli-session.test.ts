@@ -8,13 +8,8 @@ import { canStartBotCliSession } from '../../shared/bots/bot-cli-home'
 import { BOT_CLI_METHODS } from '../runtime/rpc/methods/bots-cli'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { runWithActiveRpcCaller } from '../runtime/rpc/callers/active-call'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, access } from 'node:fs/promises'
 import { join } from 'node:path'
-import { prepareBotCliSessionSpawn } from './bot-cli-session-spawn'
-import { botCliSessionCommand } from './bot-cli-session-command'
-import { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
-import { assemblePtySpawnLaunchOptions } from '../ipc/pty/spawn/spawn-options-assembly'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 
 let fixture: Awaited<ReturnType<typeof botCliSessionFixture>>
 beforeEach(async () => {
@@ -24,35 +19,44 @@ afterEach(async () => {
   await fixture?.close()
 })
 
+function instructionArgs(sessionId: string): string[] {
+  return [
+    '--append-system-prompt-file',
+    join(fixture.root, 'bot-cli-prompts', `${sessionId}.md`),
+    '--add-dir',
+    join(fixture.root, 'bot-linked-skills', fixture.bot.id)
+  ]
+}
+
 it('launches Same as chats with the chat account and explicit default permission', async () => {
   const result = await launchBotCliSession(fixture.context, fixture.bot.id)
-  expect(fixture.launches[0]).toEqual({
+  expect(fixture.launches[0]).toMatchObject({
     args: [
       'claude',
       '--permission-mode',
       'default',
       '--setting-sources=user,project,local',
       '--strict-mcp-config',
-      '--mcp-config={"mcpServers":{"orca-notes":{"type":"stdio","command":"node","args":["notes.mjs"]}}}'
+      '--mcp-config={"mcpServers":{"orca-notes":{"type":"stdio","command":"node","args":["notes.mjs"]}}}',
+      ...instructionArgs(result.sessionId)
     ],
     env: { CLAUDE_CONFIG_DIR: fixture.accountHome, ORCA_BOT_TOOLS_TOKEN: 'fixture-token' },
-    envToDelete: [],
     cwd: fixture.folder,
-    background: true,
-    skipWorkspaceTrust: true
+    background: true
   })
   expect(result.tools).toEqual({ servers: ['orca-notes'], appBound: true })
 })
 
 it('launches Full access with the chat bypass flag', async () => {
   fixture.bot.permissionMode = 'full-access'
-  await launchBotCliSession(fixture.context, fixture.bot.id)
+  const result = await launchBotCliSession(fixture.context, fixture.bot.id)
   expect(fixture.launches[0]!.args).toEqual([
     'claude',
     '--dangerously-skip-permissions',
     '--setting-sources=user,project,local',
     '--strict-mcp-config',
-    '--mcp-config={"mcpServers":{"orca-notes":{"type":"stdio","command":"node","args":["notes.mjs"]}}}'
+    '--mcp-config={"mcpServers":{"orca-notes":{"type":"stdio","command":"node","args":["notes.mjs"]}}}',
+    ...instructionArgs(result.sessionId)
   ])
 })
 
@@ -73,7 +77,8 @@ it('keeps an empty Orca server set strict', async () => {
     'default',
     '--setting-sources=user,project,local',
     '--strict-mcp-config',
-    '--mcp-config={"mcpServers":{}}'
+    '--mcp-config={"mcpServers":{}}',
+    ...instructionArgs(result.sessionId)
   ])
   expect(result.tools.servers).toEqual([])
 })
@@ -204,43 +209,30 @@ it('records a refused terminal launch as ended', async () => {
   )
   const [record] = fixture.store.listRecords()
   expect(record!.cli!.endedAt).toEqual(expect.any(Number))
+  expect(record!.lease.claimStatus).toBe('released')
+  await expect(
+    access(join(fixture.root, 'bot-cli-prompts', `${record!.sessionId}.md`))
+  ).rejects.toThrow()
 })
 
-it('leaves account folder trust unchanged even when automatic trust is enabled', async () => {
-  await mkdir(fixture.accountHome)
-  const config = join(fixture.accountHome, '.claude.json')
+it('trusts the bot folder in the selected account before spawn when automatic trust is on', async () => {
+  fixture.settings.agentWorkspaceTrustEnabled = true
+  const otherAccount = join(fixture.root, 'other-account')
+  await mkdir(otherAccount)
+  const otherConfig = join(otherAccount, '.claude.json')
   const original = '{"projects":{}}\n'
-  await writeFile(config, original)
-  const paneKey = 'trust:11111111-1111-4111-8111-111111111111'
-  const dispose = prepareBotCliSessionSpawn(paneKey, (launch) =>
-    botCliSessionCommand(launch, 'ask', SessionMcpTools.none)
-  )
-  try {
-    await assemblePtySpawnLaunchOptions({
-      args: { cols: 80, rows: 24, launchAgent: 'claude', worktreeId: 'folder:w1' },
-      env: { CLAUDE_CONFIG_DIR: fixture.accountHome },
-      envToDelete: [],
-      launchCommand: 'claude',
-      cwd: fixture.folder,
-      isDaemonHostSpawn: true,
-      preAdoptedStablePane: false,
-      isNewSession: true,
-      codexRuntime: 'host',
-      expectedWslDistro: null,
-      requestedAgentTeamsPath: undefined,
-      selectedCodexHomePath: null,
-      shellOverride: undefined,
-      paneKey,
-      sessionId: 'fixture-pty',
-      spawnIntent: undefined,
-      store: undefined,
-      claudeAuth: null,
-      // The assembly reads only these settings in this fixture.
-      getSettings: () =>
-        ({ agentWorkspaceTrustEnabled: true, terminalInlineImages: false }) as GlobalSettings
-    })
-    expect(await readFile(config, 'utf8')).toBe(original)
-  } finally {
-    dispose()
-  }
+  await writeFile(otherConfig, original)
+  await launchBotCliSession(fixture.context, fixture.bot.id)
+  const key = fixture.folder.replaceAll('\\', '/')
+  expect(JSON.parse(fixture.launches[0]!.configAtSpawn)).toEqual({
+    projects: { [key]: { hasTrustDialogAccepted: true } }
+  })
+  expect(await readFile(otherConfig, 'utf8')).toBe(original)
+})
+
+it('does not write account trust when automatic trust is off', async () => {
+  fixture.settings.agentWorkspaceTrustEnabled = false
+  await launchBotCliSession(fixture.context, fixture.bot.id)
+  expect(fixture.launches[0]!.configAtSpawn).toBe('{"projects":{}}\n')
+  expect(await readFile(fixture.accountConfig, 'utf8')).toBe('{"projects":{}}\n')
 })

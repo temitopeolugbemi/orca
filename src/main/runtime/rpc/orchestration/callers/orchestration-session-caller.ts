@@ -191,6 +191,9 @@ async function readSessionRecord(
       NO_EFFECTS
     )
   }
+  if (store.getRecord(sessionId)?.kind === 'cli') {
+    return store.requireWritableRecord(sessionId)
+  }
   const found = lookupOrcaAgentSession(conversationRecordReader(store), sessionId)
   if (found.kind === 'found') {
     return store.requireWritableRecord(found.record.sessionId)

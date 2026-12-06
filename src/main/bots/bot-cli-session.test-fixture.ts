@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, readFile, writeFile, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
@@ -16,32 +16,60 @@ import * as host from './bot-structured-host'
 import * as delivery from '../mcp-servers/terminal/terminal-mcp-delivery'
 import { botToolRelay } from './tool-relay/bot-tool-relay'
 import { writeBotToolServers } from './bot-tools-file'
-import { withSpawnTerminalMcpServers } from '../mcp-servers/terminal/terminal-mcp-spawn-step'
+import { assemblePtySpawnLaunchOptions } from '../ipc/pty/spawn/spawn-options-assembly'
+import { assemblePtySpawnEnvDeletions } from '../ipc/pty/spawn/spawn-env-deletions'
 import { tokenizeStartupCommand } from '../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { prepareClaudeLaunchAccount } from '../claude/structured/launch/claude-launch-account'
 import type { ClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-router'
 import { resolveAgentStartupPlanInputs } from '../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { resolveAgentLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command'
+import * as profilePaths from '../orca-profiles/profile-storage-paths'
+import * as processIdentity from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
+import { partialRuntimeStore } from '../runtime/construction/test-context/runtime-store-partial-fixture'
+import type { Repo } from '../../shared/repository/repo-types'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { RelayGrants } from './tool-relay/bot-tool-relay-grants'
 
 export async function botCliSessionFixture() {
   vi.stubEnv('NO_PROXY', undefined)
   vi.stubEnv('no_proxy', undefined)
-  const root = await mkdtemp(join(tmpdir(), 'bot-cli-session-'))
+  vi.stubEnv('CLAUDE_CODE_CUSTOM_OAUTH_URL', undefined)
+  if (process.getuid) {
+    vi.spyOn(process, 'getuid').mockReturnValue(1000)
+  }
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'bot-cli-session space-')))
+  vi.spyOn(profilePaths, 'getProfileUserDataPath').mockReturnValue(root)
   const folder = join(root, 'bot')
   await mkdir(folder)
   await writeBotToolServers(folder, [{ name: 'orca-notes', command: 'node', args: ['notes.mjs'] }])
   const store = await openTestAgentSessionRecordStore(root)
   const runtime = new OrcaRuntimeService()
+  const settings = {
+    agentWorkspaceTrustEnabled: false,
+    terminalInlineImages: false,
+    terminalWindowsShell: 'powershell'
+  } as GlobalSettings
+  const repos: Repo[] = []
+  vi.spyOn(runtime, 'requireStore').mockReturnValue(partialRuntimeStore({ getRepos: () => repos }))
+  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
+  vi.spyOn(processIdentity, 'readProcessStartTimeMs').mockResolvedValue(1796590000000)
   const bot = makeTestBot({ agent: 'claude', permissionMode: undefined })
   const accountHome = join(root, 'selected-account')
+  await mkdir(accountHome)
+  const accountConfig = join(accountHome, '.claude.json')
+  await writeFile(accountConfig, '{"projects":{}}\n')
+  vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([bot])
   vi.spyOn(runtime.bots, 'assertEnabled').mockImplementation(() => {})
   vi.spyOn(home, 'botHomeFolder').mockReturnValue(folder)
   vi.spyOn(delivery, 'claudeRefusesMcpConfig').mockResolvedValue(false)
-  vi.spyOn(botToolRelay, 'grant').mockResolvedValue({
+  const grants = new RelayGrants()
+  grants.adopt(bot.id, 'fixture-token', { bot: folder })
+  vi.spyOn(botToolRelay, 'grant').mockImplementation(async (owner, folders) => ({
     origin: 'http://127.0.0.1:4100',
-    token: 'fixture-token'
-  })
+    token: grants.grant(owner, folders)
+  }))
+  vi.spyOn(botToolRelay, 'botOf').mockImplementation((token) => grants.of(token)?.owner ?? null)
   // The fixture host supplies a real SQL store without starting an app or provider.
   const installed = {
     deps: { store, claimKeyId: 'cli-test' }
@@ -73,7 +101,8 @@ export async function botCliSessionFixture() {
     envToDelete: string[]
     cwd: string | undefined
     background: boolean
-    skipWorkspaceTrust: boolean
+    configAtSpawn: string
+    leaseAtSpawn: string | undefined
   }[] = []
   vi.spyOn(runtime, 'createTerminal').mockImplementation(async (_worktree, options = {}) => {
     const plan = resolveAgentStartupPlanInputs({
@@ -104,41 +133,62 @@ export async function botCliSessionFixture() {
       } as unknown as ClaudeProfileRouter
       await prepareClaudeLaunchAccount(router, env, accountHome)
     }
-    const envToDelete = ['ORCA_BOT_TOOLS_TOKEN']
-    const prepared = await withSpawnTerminalMcpServers(
-      {
-        paneKey: `${options.tabId}:${options.leafId}`,
-        args: {},
-        envToDelete,
-        cwd: options.cwd,
-        preAdoptedStablePane: false,
-        launchCommand: command.command,
-        codexRuntime: 'host',
-        expectedWslDistro: null,
-        selectedCodexHomePath: null
+    const scrubbed = assemblePtySpawnEnvDeletions({
+      env: {
+        ...env,
+        ORCA_AGENT_SESSION_ID: 'parent-session',
+        ORCA_BOT_TOOLS_TOKEN: 'parent-token'
       },
-      {
-        launchAgent: options.startupAgent,
-        command: command.command,
-        env,
-        shell: 'posix',
-        connectionId: undefined
-      }
+      callerEnvToDelete: ['UNRELATED_SECRET'],
+      agentTeamsEnvToDelete: [],
+      isDaemonHostSpawn: true,
+      connectionId: null,
+      skipCodexHomeEnv: false,
+      stripInheritedOrcaCodexHome: false,
+      codexResumeHomeSelected: false,
+      settings
+    })
+    const prepared = await assemblePtySpawnLaunchOptions({
+      args: { cols: 80, rows: 24, launchAgent: options.startupAgent, worktreeId: 'folder:w1' },
+      ...scrubbed,
+      cwd: options.cwd,
+      isDaemonHostSpawn: true,
+      preAdoptedStablePane: false,
+      isNewSession: true,
+      launchCommand: command.command,
+      codexRuntime: 'host',
+      expectedWslDistro: null,
+      requestedAgentTeamsPath: undefined,
+      selectedCodexHomePath: null,
+      shellOverride: undefined,
+      paneKey: `${options.tabId}:${options.leafId}`,
+      sessionId: options.sessionId,
+      spawnIntent: undefined,
+      // The bot's home folder workspace, as the runtime store resolves it in production.
+      store: {
+        getFolderWorkspace: (id: string) => (id === 'w1' ? { folderPath: folder } : undefined)
+      },
+      claudeAuth: null,
+      getSettings: () => settings
+    })
+    const parsed = tokenizeStartupCommand(
+      prepared.launchCommand!,
+      process.platform === 'win32' ? 'powershell' : 'posix'
     )
-    const parsed = tokenizeStartupCommand(prepared.command!, 'posix')
     if (!parsed.ok) {
       throw new Error('Fixture command could not be parsed')
     }
     launches.push({
       args: parsed.tokens,
-      env,
-      envToDelete,
+      env: prepared.env!,
+      envToDelete: scrubbed.envToDelete,
       cwd: options.cwd,
       background:
         options.presentation === 'background' &&
         options.activate === false &&
         options.focus === false,
-      skipWorkspaceTrust: prepared.skipWorkspaceTrust === true
+      configAtSpawn: await readFile(accountConfig, 'utf8'),
+      leaseAtSpawn: store.getRecord(prepared.env!.ORCA_AGENT_SESSION_ID!)?.lease.claimStatus
     })
     options.onPtySpawnDispatched?.()
     runtime.registerPty(options.sessionId!, 'folder:w1', null, {
@@ -160,7 +210,8 @@ export async function botCliSessionFixture() {
       connected: true,
       writable: true,
       lastOutputAt: null,
-      preview: ''
+      preview: '',
+      processId: 43121
     }
   })
   const context: RpcContext = {
@@ -172,6 +223,9 @@ export async function botCliSessionFixture() {
     root,
     folder,
     accountHome,
+    accountConfig,
+    settings,
+    repos,
     bot,
     store,
     runtime,

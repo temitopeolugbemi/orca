@@ -1,4 +1,8 @@
 import type { AgentPermissionChoice } from '../../shared/agent-launch/permissions/tui-agent-permission-choice'
+import {
+  ORCA_AGENT_SESSION_ID_ENV,
+  ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
+} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { claudeStructuredPermissionOptions } from '../claude/structured/launch/claude-structured-permission-options'
 import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../claude/structured/launch/claude-discovery-options'
 import { claudeServerConfig } from './bot-tools-claude'
@@ -13,7 +17,13 @@ import {
 export async function botCliSessionCommand(
   launch: TerminalMcpLaunch & { env: Record<string, string>; envToDelete: string[] },
   permission: AgentPermissionChoice,
-  tools: SessionMcpTools
+  tools: SessionMcpTools,
+  session: {
+    sessionId: string
+    spawnToken: string
+    promptFile: string
+    additionalDirectories: readonly string[]
+  }
 ): Promise<string> {
   if (await claudeRefusesMcpConfig(launch, 'claude')) {
     throw new Error(
@@ -29,7 +39,10 @@ export async function botCliSessionCommand(
     ...Object.keys(permissions.extraArgs ?? {}).map((flag) => `--${flag}`),
     `--setting-sources=${CLAUDE_DEFAULT_SETTING_SOURCES.join(',')}`,
     '--strict-mcp-config',
-    `--mcp-config=${JSON.stringify({ mcpServers })}`
+    `--mcp-config=${JSON.stringify({ mcpServers })}`,
+    '--append-system-prompt-file',
+    session.promptFile,
+    ...session.additionalDirectories.flatMap((directory) => ['--add-dir', directory])
   ]
   const command = withArgs({ ...launch, command: 'claude' }, ['claude'], args)
   if (!command) {
@@ -42,7 +55,11 @@ export async function botCliSessionCommand(
       return value === undefined ? [] : [[key, value]]
     })
   )
-  const env = withSessionMcpToolsEnv(inheritedProxy, tools)
+  const env = {
+    ...withSessionMcpToolsEnv(inheritedProxy, tools),
+    [ORCA_AGENT_SESSION_ID_ENV]: session.sessionId,
+    [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: session.spawnToken
+  }
   Object.assign(launch.env, env)
   for (let index = launch.envToDelete.length - 1; index >= 0; index--) {
     if (Object.hasOwn(env, launch.envToDelete[index]!)) {

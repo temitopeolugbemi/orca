@@ -8,6 +8,7 @@ import { OrcaRuntimeWithFocusTerminal } from '../../terminal/focus/focus-termina
 
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { recordBotCliPtyExit } from '../../../bots/bot-cli-session-status'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { describeMobileSessionTabCloseRefusal } from '../../session-lifecycle/close/mobile-session-tab-close-refusal-message'
@@ -174,6 +175,9 @@ export abstract class OrcaRuntimeWithExplicitCloseTabPtyStops extends OrcaRuntim
               )
             }
           }
+        }
+        if (stopped) {
+          await recordBotCliPtyExit(ptyId, true)
         }
       } else {
         stopped = this.ptyController?.kill(ptyId) ?? false

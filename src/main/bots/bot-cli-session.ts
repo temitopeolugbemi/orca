@@ -13,6 +13,12 @@ import { botCliSessionCommand } from './bot-cli-session-command'
 import { prepareBotCliSessionSpawn } from './bot-cli-session-spawn'
 import { assertBotCliSessionOwner } from './bot-cli-session-access'
 import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
+import { prepareBotCliSessionInstructions } from './bot-cli-session-instructions'
+import {
+  reserveBotCliSessionLease,
+  proveBotCliSessionLease,
+  endBotCliSession
+} from './bot-cli-session-lease'
 
 export async function launchBotCliSession(context: RpcContext, botId: string) {
   assertBotCliSessionOwner(context)
@@ -94,13 +100,19 @@ export async function launchBotCliSession(context: RpcContext, botId: string) {
   let dispatched = false
   let dispose = () => {}
   try {
+    const instructions = await prepareBotCliSessionInstructions(runtime, bot, record)
     const { tools } = await sessionMcpLaunchTools(bot, record, botHomeFolder(bot), {
       relays: false,
       isHostMcpEnabled: () =>
         runtime.bots.list().find((entry) => entry.id === botId)?.hostMcpServers === true
     })
+    const reserved = await reserveBotCliSessionLease(host.deps.store, record, host.deps.claimKeyId)
     dispose = prepareBotCliSessionSpawn(cli.paneKey, (launch) =>
-      botCliSessionCommand(launch, permission, tools)
+      botCliSessionCommand(launch, permission, tools, {
+        sessionId,
+        spawnToken: reserved.lease.reservedSpawnToken!,
+        ...instructions
+      })
     )
     const terminal = await runtime.createTerminal(worktree, {
       startupAgent: 'claude',
@@ -123,21 +135,27 @@ export async function launchBotCliSession(context: RpcContext, botId: string) {
     if (terminal.ptyId !== cli.ptyId || terminal.handle !== cli.terminal) {
       throw new Error('The bot CLI launch returned a different terminal identity.')
     }
+    if (!terminal.processId) {
+      throw new Error('The bot CLI terminal did not report its process identity.')
+    }
     if (runtime.getPtyLivenessVerdict(cli.ptyId)?.status === 'exited') {
       throw new Error('The bot CLI terminal ended during launch.')
+    }
+    const live = await proveBotCliSessionLease(host.deps.store, reserved, terminal.processId)
+    if (runtime.getPtyLivenessVerdict(cli.ptyId)?.status === 'exited') {
+      throw new Error('The bot CLI terminal ended before its lease was ready.')
     }
     return {
       sessionId,
       kind: 'cli' as const,
       ...cli,
+      lease: live.lease.claimStatus,
       tools: { servers: tools.servers.map((server) => server.name), appBound: tools.appBound }
     }
   } catch (error) {
     if (!dispatched || runtime.getPtyLivenessVerdict(cli.ptyId)?.status === 'exited') {
-      await host.deps.store.updateRecord(sessionId, {
-        kind: 'cli-ended',
-        ptyId: cli.ptyId,
-        now: Date.now()
+      await endBotCliSession(host.deps.store, host.deps.store.requireWritableRecord(sessionId), {
+        outcome: dispatched ? 'exit-observed' : 'reservation-unused'
       })
     }
     throw error

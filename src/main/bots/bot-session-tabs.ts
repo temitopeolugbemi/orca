@@ -9,7 +9,10 @@ import type { BotController } from './bot-controller'
 
 // Partial test hosts may omit deps; tab close already tolerates them.
 type SessionLookup = {
-  deps?: { store: Pick<StructuredAgentSessionHost['deps']['store'], 'getConversation'> }
+  deps?: {
+    store: Pick<StructuredAgentSessionHost['deps']['store'], 'getConversation'> &
+      Partial<Pick<StructuredAgentSessionHost['deps']['store'], 'getRecord'>>
+  }
 }
 
 /** The bot whose home a session lives in; null for any other session. */
@@ -18,6 +21,11 @@ export function botOfSession(
   sessionId: string,
   host: SessionLookup | null = getStructuredAgentSessionHost()
 ): Bot | null {
+  const record = host?.deps?.store.getRecord?.(sessionId)
+  if (record?.kind === 'cli') {
+    const bot = botOfHomeWorkspace(bots.list(), record.location.workspaceId)
+    return bot?.id === record.cli?.botId ? bot : null
+  }
   const workspaceId = host?.deps?.store.getConversation(sessionId)?.location.workspaceId
   return botOfHomeWorkspace(bots.list(), workspaceId)
 }

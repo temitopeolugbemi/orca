@@ -32,7 +32,6 @@ export async function withSpawnTerminalMcpServers(
 ): Promise<{
   command: string | undefined
   pane: TerminalMcpPaneLaunch | null
-  skipWorkspaceTrust?: true
 }> {
   const botCli = takeBotCliSessionSpawn(spawn.paneKey)
   if (botCli) {
@@ -47,7 +46,7 @@ export async function withSpawnTerminalMcpServers(
       servers: [],
       token: null
     })
-    return { command, pane: null, skipWorkspaceTrust: true }
+    return { command, pane: null }
   }
   const sequenced = launch.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
   const result = await withTerminalMcpServers({

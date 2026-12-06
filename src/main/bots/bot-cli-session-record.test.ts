@@ -17,6 +17,8 @@ import { foundAgentSessionRecord } from '../runtime/agent-session/records/agent-
 import { structuredAgentSessionSendBlock } from '../native-chat/agent-session-wire/operations/structured-agent-session-send-preparation'
 import { agentDrivesSession } from '../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import { CLAUDE_STRUCTURED_AGENT } from '../claude/structured/claude-structured-agent-definition'
+import { access } from 'node:fs/promises'
+import { join } from 'node:path'
 
 let fixture: Awaited<ReturnType<typeof botCliSessionFixture>>
 beforeEach(async () => {
@@ -109,13 +111,18 @@ it('reports the live PTY and persists its first confirmed end time', async () =>
     paneKey: launched.paneKey,
     startedAt: 1796591000000,
     endedAt: null,
-    live: true
+    live: true,
+    lease: 'live'
   })
   clock.mockReturnValue(1796591001000)
   await fixture.runtime.onPtyExit(launched.ptyId, 0, undefined, { hostExitConfirmed: true })
   await expect(readBotCliSessionStatus(fixture.context, launched.sessionId)).resolves.toMatchObject(
-    { live: false, startedAt: 1796591000000, endedAt: 1796591001000 }
+    { live: false, startedAt: 1796591000000, endedAt: 1796591001000, lease: 'released' }
   )
+  expect(fixture.store.getRecord(launched.sessionId)!.lease.claimStatus).toBe('released')
+  await expect(
+    access(join(fixture.root, 'bot-cli-prompts', `${launched.sessionId}.md`))
+  ).rejects.toThrow()
   clock.mockReturnValue(1796591002000)
   await fixture.runtime.onPtyExit(launched.ptyId, 0, undefined, { hostExitConfirmed: true })
   await closeTestAgentSessionDatabase(fixture.root)
@@ -127,4 +134,5 @@ it('does not record an end time from an unconfirmed PTY exit', async () => {
   const launched = await launchBotCliSession(fixture.context, fixture.bot.id)
   await fixture.runtime.onPtyExit(launched.ptyId, -1, undefined, { hostLost: true })
   expect(fixture.store.getRecord(launched.sessionId)?.cli?.endedAt).toBeNull()
+  expect(fixture.store.getRecord(launched.sessionId)?.lease.claimStatus).toBe('live')
 })
