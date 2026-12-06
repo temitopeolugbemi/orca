@@ -35,7 +35,6 @@ import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { BotHome } from '../../settings/bots/bot-home-files'
-import { BotHomeModeRow } from '../../settings/bots/BotGeneralSettings'
 import { useBotMemoryTopicCount } from '../../settings/bots/use-bot-memory-topics'
 import { useBotNotificationToggles } from '../../settings/bots/use-bot-notification-toggles'
 import { botSkillSourceNames, useBotOwnSkills } from '../../settings/bots/use-bot-skill-projects'
@@ -364,7 +363,6 @@ export function BotSettingsRoot({
           page="permissions"
           onOpen={() => open('permissions')}
         />
-        <BotHomeModeRow bot={bot} open={open} />
         <SettingsInsetRow
           icon={bot.hostId === 'local' ? <Laptop /> : <Server />}
           title={t('bots.settingsView.computer', 'Computer')}

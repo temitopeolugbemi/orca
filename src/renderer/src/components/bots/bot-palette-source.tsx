@@ -19,7 +19,7 @@ import {
 import { preparePaletteQuery } from '../../../../shared/palette-match/palette-query'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { openBotHomeTab, useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { readBotWaits, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { openBotGroup } from '@/lib/bot-group-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
@@ -45,10 +45,9 @@ import { BotGroupTabIcon } from './BotGroupTabIcon'
 import { BotRowLineText } from './BotRowActivityLine'
 import { BotPaletteLine, readOfflineHostKey } from './bot-palette-line'
 import {
-  openPaletteBot,
+  activeTabOf,
   readListedBot,
   readListedGroup,
-  requestOpenedBotFocus,
   requestOpenedChatFocus,
   roomTabOf
 } from './bot-palette-open-focus'
@@ -57,6 +56,7 @@ import { PaletteHostBadgeChip } from '@/components/worktree-jump/rows/worktree-j
 import { cn } from '@/lib/class-names'
 import { UpNextIcon } from './BotUpNextCount'
 import { botErrorMessage } from './bot-presentation'
+import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { useBotPurposes } from './use-bot-purposes'
 
 const BOT_PALETTE_EMPTY_QUERY_CAP = 3
@@ -268,21 +268,24 @@ function botRow(
     ),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
-      const current = (): boolean => generation === currentBotPaletteGeneration()
-      openPaletteBot(bot, current)
+      openBotHomeTab(bot)
         .then((opened) => {
-          if (!current()) {
-            return
-          }
           if (!opened) {
             toast.error(botErrorMessage(undefined))
             return
           }
-          const { tabId, terminal, leafId } = opened
+          // A palette opened or anything selected since: leave focus and the sidebar to that.
+          if (generation !== currentBotPaletteGeneration()) {
+            return
+          }
+          const tabId = bot.chatSessionId
+            ? structuredAgentSessionTabId(bot.chatSessionId)
+            : activeTabOf(folderWorkspaceKey(home.id))
           if (!tabId) {
             return
           }
-          requestOpenedBotFocus(tabId, terminal, leafId, current)
+          // Ask for the opened chat's composer outright, so the reveal waits on a focus that is coming.
+          requestOpenedChatFocus(tabId)
           revealBotSidebarRowAfterOpen({
             sidebarKey: botSidebarEntryKey(bot),
             readEntry: () => readListedBot(bot),

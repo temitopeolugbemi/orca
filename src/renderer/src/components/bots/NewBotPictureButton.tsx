@@ -8,8 +8,6 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../shared/bots/bot-avatar-color'
-import { pictureTintFor } from './avatar-picture-tint'
 import { BotAvatarTile } from './BotAvatar'
 import { BotPictureVeil, useIntakeErrorMessage } from './BotPictureIntakeLine'
 import { BOT_PICTURE_DROP_OUTLINE, BotPicturePicker } from './BotPicturePicker'
@@ -172,28 +170,5 @@ export function NewBotPictureButton({
         </p>
       ) : null}
     </div>
-  )
-}
-
-export function NewBotPictureBand({
-  picture
-}: {
-  picture: Pick<NewBotPicture, 'shownUpload' | 'color'>
-}): React.JSX.Element | null {
-  // A mascot's band is its tile color; a picture's is its background's, read when it was taken in.
-  const band = picture.shownUpload
-    ? pictureTintFor(picture.shownUpload)
-    : (picture.color ?? DEFAULT_BOT_AVATAR_COLOR)
-  const bandStyle: React.CSSProperties & { '--new-bot-band': string } = {
-    '--new-bot-band': band ?? DEFAULT_BOT_AVATAR_COLOR
-  }
-  // A soft band of the picture's colour behind the top of the dialog; none for a picture whose
-  // edge is transparent.
-  return band === null ? null : (
-    <div
-      aria-hidden
-      style={bandStyle}
-      className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[84px] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--new-bot-band)_46%,transparent),transparent)] dark:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--new-bot-band)_26%,transparent),transparent)]"
-    />
   )
 }

@@ -2031,16 +2031,7 @@
       "soulEmpty": "No instructions yet. Double-click or select Edit to write.",
       "teamDisabled": "Bots are turned off by your team.",
       "askRemoveAccess": "Ask before removing access",
-      "askRemoveAccessDescription": "Confirm before someone you shared a bot with loses access.",
-      "homeMode": {
-        "title": "Home opens as",
-        "terminal": "Terminal",
-        "chat": "Chat",
-        "description": "Either way, messages, runs and results still arrive in {{name}}’s Home Chat.",
-        "terminalUnavailable": "Orca can’t hold {{agent}}’s terminal to {{name}}’s permission, so its Home opens as Chat.",
-        "terminalAfterSetup": "After its first setup in Chat, opening {{name}} on this desktop shows {{agent}} in a terminal in its folder. It runs as you, not as {{name}}.",
-        "terminalDescription": "Opening {{name}} on this desktop shows {{agent}} in a terminal in its folder. It runs as you, not as {{name}}."
-      }
+      "askRemoveAccessDescription": "Confirm before someone you shared a bot with loses access."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -28984,12 +28975,7 @@
       "agentAsked": "{{bot}} asked for {{agent}}.",
       "agentAskedUnavailable": "{{bot}} asked for {{agent}}, which this computer can’t run.",
       "offerUnavailable": "Can’t accept the offer on {{host}}. Check its name, agent and account there.",
-      "staysBehind": "Stay on the proposing host",
-      "homeMode": "Home opens as",
-      "homeModeChat": "Chat",
-      "homeModeTerminal": "Terminal",
-      "homeModeHint": "With Terminal, opening the bot on this desktop shows {{agent}} in a terminal in its folder, once its first setup in Chat is done. It runs as you, not as the bot. Messages, runs and results still arrive in its Home Chat.",
-      "homeModeUnavailable": "Orca can’t hold {{agent}}’s terminal to this bot’s permission, so its Home opens as Chat."
+      "staysBehind": "Stay on the proposing host"
     },
     "section": {
       "scrollLeft": "Scroll left · {{amount}} hidden",

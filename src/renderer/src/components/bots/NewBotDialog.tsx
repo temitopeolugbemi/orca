@@ -27,7 +27,7 @@ import { BotRunsOnPicker } from './BotRunsOnPicker'
 import { NewBotDialogFooter } from './NewBotDialogFooter'
 import { BotImportNudge } from './BotImportNudge'
 import { openCreatedBot } from './bot-create-open'
-import { NewBotPictureBand, NewBotPictureButton } from './NewBotPictureButton'
+import { NewBotPictureButton } from './NewBotPictureButton'
 import { useNewBotHostLooks, useNewBotPicture } from './use-new-bot-picture'
 import { followedByPicture, useNewBotDialogPicture } from './use-new-bot-generate-face'
 import { useNewBotAgentMenu } from './use-bot-agent-choices'
@@ -41,6 +41,7 @@ import { botAgentChoices } from '../../../../shared/bots/bot-agent-choices'
 import { proposalCreateParams, type BotProposal } from '../../../../shared/bots/bot-proposal'
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { useBotHostHas } from '@/lib/bot-host-status'
+import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../shared/bots/bot-avatar-color'
 import { botTemplate, type BotTemplateSkill } from '../../../../shared/bots/bot-templates'
 import { botTemplateWord } from '../../../../shared/bots/bot-template-text'
 import { NewBotTemplateParts } from './NewBotTemplateParts'
@@ -48,7 +49,7 @@ import { NewBotProposalFields, NewBotTakesOver } from './NewBotProposalFields'
 import { NewBotPurposeField } from './NewBotPurposeField'
 import { BARE_HEADING_CLASS, FIELD_ERROR, keyboardNavMarkerHandlers } from './new-bot-bare-fields'
 import { openBotTemplates } from './templates/bot-templates-open'
-import { useNewBotHomeMode } from './NewBotHomeModeField'
+import { pictureTintFor } from './avatar-picture-tint'
 import {
   canonicalDraft,
   draftOf,
@@ -144,7 +145,6 @@ export function NewBotDialog({
   // A bot from someone else's link starts on Ask, whatever the owner's chats do.
   const runnable = agentAskedBy ? botAgentChoices(menu.model, undefined, true) : undefined
   const agentSetup = useBotAgentSetup(menu, hostId, initialAgent, fromShare && 'ask', runnable)
-  const homeMode = useNewBotHomeMode(!fromShare && !offerAcceptance, agentSetup.setup, hostId)
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
@@ -170,12 +170,7 @@ export function NewBotDialog({
   )
 
   const hasUnsavedDraft = hasUnsavedNewBotDraft(
-    {
-      typedName,
-      draft,
-      setupDirty: picture.dirty || agentSetup.dirty || homeMode.dirty,
-      skills: kept
-    },
+    { typedName, draft, setupDirty: picture.dirty || agentSetup.dirty, skills: kept },
     { proposal, fromShare: fromShare !== undefined, initialName, initialPurpose }
   )
 
@@ -185,7 +180,6 @@ export function NewBotDialog({
     setAddHostMode(null)
     setDraft(draftOf(proposal, initialPurpose))
     agentSetup.reset()
-    homeMode.reset()
     picture.reset()
     intake.dismiss()
     // A run handed to the bot made goes on; any other ends here.
@@ -241,7 +235,6 @@ export function NewBotDialog({
                 )
               : { name: trimmedName }),
             ...agentSetup.setup,
-            ...homeMode.params,
             avatar: picture.avatar,
             avatarColor: picture.avatarColor,
             avatarOutfit: picture.avatarOutfit,
@@ -276,6 +269,13 @@ export function NewBotDialog({
   const shownOrigin = useShareOrigin(fromShare) ?? origin
   const pictureButton = { picture, intake, submitted, generate: face, disabled: creating }
   const showTemplateLink = !proposal && !fromShare && !fromTemplates && !name && !draft.purpose
+  // A mascot's band is its tile color; a picture's is its background's, read when it was taken in.
+  const band = picture.shownUpload
+    ? pictureTintFor(picture.shownUpload)
+    : (picture.color ?? DEFAULT_BOT_AVATAR_COLOR)
+  const bandStyle: React.CSSProperties & { '--new-bot-band': string } = {
+    '--new-bot-band': band ?? DEFAULT_BOT_AVATAR_COLOR
+  }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -313,7 +313,15 @@ export function NewBotDialog({
           }
         }}
       >
-        <NewBotPictureBand picture={picture} />
+        {/* A soft band of the picture's colour behind the top of the dialog; none for a picture whose
+            edge is transparent. */}
+        {band === null ? null : (
+          <div
+            aria-hidden
+            style={bandStyle}
+            className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[84px] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--new-bot-band)_46%,transparent),transparent)] dark:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--new-bot-band)_26%,transparent),transparent)]"
+          />
+        )}
         <DialogHeader>
           <DialogTitle>{t('bots.new.title', 'New bot')}</DialogTitle>
           {shownOrigin ? <DialogDescription>{shownOrigin}</DialogDescription> : null}
@@ -387,7 +395,6 @@ export function NewBotDialog({
                   : undefined
               }
             />
-            {homeMode.field}
             <NewBotTakesOver worktrees={offer.omitted} staysBehind />
             {template ? <NewBotTakesOver worktrees={offer.worktrees} /> : null}
             {template ? (

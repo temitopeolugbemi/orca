@@ -1,11 +1,10 @@
-// A bot's general settings, one subpage each: its agent and model, its permissions, its Home.
-import { Check, House } from 'lucide-react'
+// A bot's general settings, one subpage each: its agent and model, and its permissions.
+import { Check } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confirm'
 import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
 import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'
-import { botAgentLabel, botErrorMessage } from '@/components/bots/bot-presentation'
-import type { BotSettingsPage } from '@/components/bots/settings-view/bot-settings-place'
+import { botErrorMessage } from '@/components/bots/bot-presentation'
 import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,
@@ -17,7 +16,6 @@ import {
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotChat } from '@/lib/bot-catalog'
-import { useBotHostHas } from '@/lib/bot-host-status'
 import {
   AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode
@@ -27,47 +25,12 @@ import {
   chatAsksNoApprovals,
   savedChatPermissionMode
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { botHomeMode, type Bot, type BotHomeMode } from '../../../../../shared/bot-types'
-import { BOTS_HOME_MODE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import { botCliHomePermission } from '../../../../../shared/bots/bot-cli-home'
+import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useBotSettingsModel } from './use-bot-settings-model'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
-
-type ChoiceRow = Omit<React.ComponentProps<typeof SettingsInsetRow>, 'end' | 'onOpen'>
-
-/** One choice of a settings radio group: its row, marked at the end while picked. */
-function SettingsChoiceRow({
-  on,
-  row,
-  disabled,
-  onSelect
-}: {
-  on: boolean
-  row: ChoiceRow
-  disabled?: boolean
-  onSelect: () => void
-}): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={on}
-      data-row-icon={row.icon ? '' : undefined}
-      disabled={disabled}
-      onClick={onSelect}
-      className="block w-full text-left outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 disabled:pointer-events-none"
-    >
-      <SettingsInsetRow
-        {...row}
-        wrapDetail
-        end={on ? <Check aria-hidden className="size-4 text-foreground" /> : null}
-      />
-    </button>
-  )
-}
 
 /** Agent and model: the picker, under its label at any width; switching agents asks first. */
 export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
@@ -139,13 +102,26 @@ export function BotPermissionSettings({
   const modes: readonly AgentChatPermissionMode[] = asksNoApprovals
     ? ['full-access']
     : (support?.modes ?? AGENT_CHAT_PERMISSION_MODES)
+  const picked = (on: boolean): React.ReactNode =>
+    on ? <Check aria-hidden className="size-4 text-foreground" /> : null
   const choice = (
     key: string,
     on: boolean,
-    row: ChoiceRow,
+    row: Omit<React.ComponentProps<typeof SettingsInsetRow>, 'end' | 'onOpen'>,
     select: () => void
   ): React.JSX.Element => (
-    <SettingsChoiceRow key={key} on={on} row={row} disabled={asksNoApprovals} onSelect={select} />
+    <button
+      key={key}
+      type="button"
+      role="radio"
+      aria-checked={on}
+      data-row-icon={row.icon ? '' : undefined}
+      disabled={asksNoApprovals}
+      onClick={select}
+      className="block w-full text-left outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent/60 disabled:pointer-events-none"
+    >
+      <SettingsInsetRow {...row} wrapDetail end={picked(on)} />
+    </button>
   )
   return (
     <div role="radiogroup" aria-label={t('settings.bots.permissions', 'Permissions')}>
@@ -187,100 +163,6 @@ export function BotPermissionSettings({
             () => void update({ permissionMode: mode })
           )
         })}
-      </SettingsInsetGroup>
-    </div>
-  )
-}
-
-/** The root's "Home opens as" row, for the owner alone (a teammate's copy never opens a terminal),
- *  where the bot's host saves it. */
-export function BotHomeModeRow({
-  bot,
-  open
-}: {
-  bot: Bot
-  open: (page: BotSettingsPage) => void
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  const hostSaves = useBotHostHas(bot.hostId, BOTS_HOME_MODE_RUNTIME_CAPABILITY)
-  if (bot.shareViewer || !hostSaves) {
-    return null
-  }
-  return (
-    <SettingsInsetRow
-      icon={<House />}
-      title={t('settings.bots.homeMode.title', 'Home opens as')}
-      // Terminal only while its terminal can take the bot's permission; otherwise Chat opens.
-      value={
-        botHomeMode(bot) === 'cli' && botCliHomePermission(bot) !== null
-          ? t('settings.bots.homeMode.terminal', 'Terminal')
-          : t('settings.bots.homeMode.chat', 'Chat')
-      }
-      page="home-mode"
-      onOpen={() => open('home-mode')}
-    />
-  )
-}
-
-/** What opening the bot on a desktop shows: its page, or its agent's terminal in its folder. */
-export function BotHomeModeSettings({
-  bot,
-  update
-}: {
-  bot: Bot
-  update: Update
-}): React.JSX.Element {
-  const t = useTranslate()
-  const mode = botHomeMode(bot)
-  const terminal = botCliHomePermission(bot) !== null
-  const shown = terminal ? mode : 'ui'
-  const values = { name: bot.name, agent: botAgentLabel(bot.agent) }
-  // Only on a change and alone: no other update carries it, so an older host still takes those.
-  const pick = (next: BotHomeMode): void => {
-    if (next !== mode) {
-      void update({ homeMode: next })
-    }
-  }
-  return (
-    <div role="radiogroup" aria-label={t('settings.bots.homeMode.title', 'Home opens as')}>
-      <SettingsInsetGroup
-        foot={t(
-          'settings.bots.homeMode.description',
-          'Either way, messages, runs and results still arrive in {{name}}’s Home Chat.',
-          values
-        )}
-      >
-        <SettingsChoiceRow
-          on={shown === 'ui'}
-          row={{ title: t('settings.bots.homeMode.chat', 'Chat') }}
-          onSelect={() => pick('ui')}
-        />
-        <SettingsChoiceRow
-          on={shown === 'cli'}
-          disabled={!terminal}
-          row={{
-            title: t('settings.bots.homeMode.terminal', 'Terminal'),
-            muted: !terminal,
-            detail: !terminal
-              ? t(
-                  'settings.bots.homeMode.terminalUnavailable',
-                  'Orca can’t hold {{agent}}’s terminal to {{name}}’s permission, so its Home opens as Chat.',
-                  values
-                )
-              : bot.firstRun
-                ? t(
-                    'settings.bots.homeMode.terminalAfterSetup',
-                    'After its first setup in Chat, opening {{name}} on this desktop shows {{agent}} in a terminal in its folder. It runs as you, not as {{name}}.',
-                    values
-                  )
-                : t(
-                    'settings.bots.homeMode.terminalDescription',
-                    'Opening {{name}} on this desktop shows {{agent}} in a terminal in its folder. It runs as you, not as {{name}}.',
-                    values
-                  )
-          }}
-          onSelect={() => pick('cli')}
-        />
       </SettingsInsetGroup>
     </div>
   )

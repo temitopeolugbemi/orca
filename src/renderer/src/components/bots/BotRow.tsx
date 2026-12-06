@@ -3,8 +3,6 @@ import { ChevronDown, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotHome, openBotHomeTab, updateBot } from '@/lib/bot-catalog'
-import { openBotCliHome } from '@/lib/bots/bot-cli-home-terminal'
-import { opensBotCliHome } from '../../../../shared/bots/bot-cli-home'
 import {
   endSharedBotPendingOpen,
   rememberSharedBotOpen,
@@ -148,7 +146,7 @@ export function BotRow({
                   <BotUpNextCount
                     count={upNextNew}
                     onReveal={() => {
-                      if (openBotFromSidebar(bot, onOpen, { pageOnly: true })) {
+                      if (openBotFromSidebar(bot, onOpen)) {
                         revealBotUpNext(bot.id)
                       }
                     }}
@@ -198,11 +196,7 @@ export function BotRow({
 // Each row open; a missing Home's open still out yields to any later one.
 let rowOpenClick = 0
 
-export function openBotFromSidebar(
-  bot: Bot,
-  onOpened: () => void,
-  { pageOnly = false }: { pageOnly?: boolean } = {}
-): boolean {
+export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   endSharedBotPendingOpen()
   rowOpenClick += 1
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
@@ -210,24 +204,6 @@ export function openBotFromSidebar(
   // Clicking the agent's row while viewing a teammate's workspace leaves the view (settling unsaved edits first).
   if (active && isPersonWorkspaceKey(active) && homeOfPersonWorkspace(active) === home) {
     endTeammateView(home, 'agent-row', onOpened)
-    return true
-  }
-  if (!pageOnly && opensBotCliHome(bot)) {
-    const click = rowOpenClick
-    void openBotCliHome(bot, 'sidebar', () => click === rowOpenClick).then((opened) => {
-      if (opened && click === rowOpenClick) {
-        onOpened()
-      }
-    })
-    return true
-  }
-  if (!pageOnly && bot.homeMode === 'cli') {
-    const click = rowOpenClick
-    void openBotHomeTab(bot, { current: () => click === rowOpenClick }).then((opened) => {
-      if (opened && click === rowOpenClick) {
-        onOpened()
-      }
-    })
     return true
   }
   if (openBotHome(bot)) {
@@ -259,7 +235,7 @@ export function openBotFromSidebar(
 }
 
 export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): void {
-  if (openBotFromSidebar(bot, onOpened, { pageOnly: true })) {
+  if (openBotFromSidebar(bot, onOpened)) {
     revealBotHome()
   }
 }
