@@ -30,7 +30,7 @@ import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tai
 import { writeRefused } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { runWithActiveRpcCaller } from '../../rpc/callers/active-call'
 import type { DeferredReservedTypesByMailbox } from '../mailbox/terminal-pointer/mailbox-pointer-state'
-import { botCliSessionForPty } from '../../../bots/bot-cli-session-input'
+import { isBotCliPty } from '../../../bots/bot-cli-session-input'
 
 export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness {
   protected abstract issueHandle(
@@ -64,7 +64,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
       preparePtyScreenBeforeEnter: (ptyId, options) =>
-        botCliSessionForPty(ptyId)
+        isBotCliPty(ptyId)
           ? this.catchUpTrustedScreen(ptyId)
           : this.preparePtyScreenBeforeEnter(ptyId, options),
       isPtyBlockedBeforeEnter: (ptyId) =>

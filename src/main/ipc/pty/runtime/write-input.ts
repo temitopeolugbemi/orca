@@ -16,6 +16,7 @@ import {
 import {
   assertBotCliPtyMutation,
   botCliSessionForPty,
+  isBotCliPty,
   BotCliInputRefusedError
 } from '../../../bots/bot-cli-session-input'
 import { getActiveRpcCaller, getActiveRpcTypedBy } from '../../../runtime/rpc/callers/active-call'
@@ -46,7 +47,7 @@ export function writePtyFromRuntimeController(
   assertBotCliPtyMutation(ptyId)
   if (deps.runtime?.assertBotCliInput) {
     deps.runtime.assertBotCliInput(ptyId)
-  } else if (isAgentRpcCaller(getActiveRpcCaller()) && botCliSessionForPty(ptyId)) {
+  } else if (isAgentRpcCaller(getActiveRpcCaller()) && isBotCliPty(ptyId)) {
     throw new BotCliInputRefusedError()
   }
   const observeAcceptedInput = (): void => {

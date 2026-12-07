@@ -221,6 +221,7 @@ export class DaemonTerminalAdmission {
       pid: result.pid
     })
     return {
+      botCli: keeper.marker(routedSessionId) ?? null,
       ...(ptyToolGrantReceipt ? { ptyToolGrantReceipt } : {}),
       isNew: result.isNew,
       snapshot: result.snapshot,

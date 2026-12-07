@@ -5,8 +5,11 @@ import type { DaemonLaunchNote } from './daemon-launch-note-protocol'
 import type { AgentSessionClaimedSpawnResult } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
+import type { BotCliPtyMarker } from './daemon-pty-tool-grant'
 
 export type DaemonCreateOrAttachResult = {
+  /** Null means ordinary; older daemons omit this evidence. */
+  botCli?: BotCliPtyMarker | null
   ptyToolGrantReceipt?: string
   isNew: boolean
   snapshot: TerminalSnapshot | null

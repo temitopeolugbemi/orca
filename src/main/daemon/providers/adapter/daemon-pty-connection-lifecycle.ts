@@ -70,6 +70,7 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
       return
     }
     if (previous) {
+      this.clearBotCliPtyMarkers()
       // Recheck capabilities for each incarnation: the replacement may support them.
       this.getSizeUnsupported = false
       this.focusLossReportRejected = false

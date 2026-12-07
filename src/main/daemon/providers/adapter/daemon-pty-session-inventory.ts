@@ -61,6 +61,10 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
             if (!session.isAlive) {
               continue
             }
+            const knownIncarnation = this.sessionIncarnations.get(session.sessionId)
+            if (knownIncarnation === undefined || knownIncarnation === session.incarnationId) {
+              this.syncBotCliPtyMarker(session.sessionId, session.botCli)
+            }
             aliveSessionIds.set(session.sessionId, session.incarnationId)
             const { worktreeId } = parsePtySessionId(session.sessionId)
             processes.push(

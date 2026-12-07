@@ -188,7 +188,10 @@ export class DaemonRequestRouter {
         // A malformed target lists everything: a caller filtering the reply still finds its rows.
         const targeted = Array.isArray(ids) && ids.every((id) => typeof id === 'string')
         return {
-          sessions: this.options.host.listSessions(targeted ? ids : undefined),
+          sessions: this.options.host.listSessions(targeted ? ids : undefined).map((session) => ({
+            ...session,
+            botCli: this.options.admission.ptyToolGrants.marker(session.sessionId) ?? null
+          })),
           ...this.options.relays.sessionCounts()
         }
       }

@@ -7,6 +7,7 @@ import {
 import { readProcessStartTimeMs } from '../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import {
   ptyToolGrantKey,
+  type BotCliPtyMarker,
   type PtyToolGrant,
   type PtyToolGrantStatus
 } from '../protocol/daemon-pty-tool-grant'
@@ -16,6 +17,7 @@ import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 
 type HeldPty = {
   key: string
+  marker: BotCliPtyMarker
   grant: PtyToolGrant
   status: PtyToolGrantStatus
 }
@@ -69,6 +71,7 @@ export class DaemonPtyToolGrants {
     }
     const held: HeldPty = {
       key: ptyToolGrantKey(ptyId, grant.spawnToken),
+      marker: env?.ORCA_PANE_KEY ? { paneKey: env.ORCA_PANE_KEY } : {},
       grant,
       status: { state: 'launching' }
     }
@@ -112,6 +115,10 @@ export class DaemonPtyToolGrants {
       incarnationId: result.incarnationId
     }
     return held.key
+  }
+
+  marker(ptyId: string): BotCliPtyMarker | undefined {
+    return this.ptys.get(ptyId)?.marker
   }
 
   status(ptyId: string, sessionId: string, spawnToken: string): PtyToolGrantStatus {

@@ -1,8 +1,9 @@
 // @orca-isolated-worker -- This suite owns the session store and recording PTY provider.
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { botCliInputFixture, PANE_KEY, TERMINAL_HANDLE } from './bot-cli-input.test-fixture'
+import { botCliInputFixture, PANE_KEY, PTY_ID, TERMINAL_HANDLE } from './bot-cli-input.test-fixture'
 import { PERMISSION_SCREEN } from './bot-cli-input-screen.test-fixture'
 import { TerminalWorkerApprovalHolds } from '../runtime/orchestration/workers/approvals/terminal-worker-approval-holds'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 let fixture: Awaited<ReturnType<typeof botCliInputFixture>>
 beforeEach(async () => {
@@ -62,9 +63,11 @@ it('refuses teammate hook answers at both tiers before the approval channel', as
   ).toBe(true)
   const approval = await holds.takeOpenApproval(PANE_KEY, dispatch.id)
   expect(approval?.approvalId).toEqual(expect.any(String))
-  for (const workspaceTier of [undefined, true] as const) {
-    await expect(
-      fixture.asCaller(
+  fixture.markers.set(PTY_ID, { paneKey: PANE_KEY })
+  for (const host of [fixture.host, null]) {
+    setStructuredAgentSessionHost(host)
+    for (const workspaceTier of [undefined, true] as const) {
+      const answer = fixture.asCaller(
         { kind: 'paired-device', deviceId: 'teammate' },
         () =>
           holds.answer({
@@ -80,7 +83,10 @@ it('refuses teammate hook answers at both tiers before the approval channel', as
           workspaceTier
         }
       )
-    ).rejects.toThrow('watch-only')
+      await expect(
+        Promise.race([answer, Promise.resolve('approval guard did not refuse before awaiting')])
+      ).rejects.toThrow('watch-only')
+    }
   }
   expect(answers).toEqual([])
   expect(holds.hasOpenApproval(PANE_KEY)).toBe(true)

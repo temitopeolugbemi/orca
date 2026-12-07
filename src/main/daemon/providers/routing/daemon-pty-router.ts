@@ -26,6 +26,7 @@ import { retireExitedLegacyAdapter, type ExitedLegacyVerdict } from './daemon-ro
 import { DaemonDrainedLegacyRetirement } from './daemon-router-drained-legacy'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
+import { collectBotCliPtyMarkers } from '../../../providers/pty/bot-cli-pty-markers'
 
 export class DaemonPtyRouter implements IPtyProvider {
   readonly supportsPtyToolGrants = true as const
@@ -167,6 +168,8 @@ export class DaemonPtyRouter implements IPtyProvider {
   getPtyAvailability(id: string): boolean | null {
     return this.adapterFor(id).getPtyAvailability(id)
   }
+
+  getBotCliPtyMarkers = () => collectBotCliPtyMarkers(this.allAdapters())
 
   async probePtyLiveness(id: string): Promise<boolean | null> {
     return await this.ownerResolver.probe(id)

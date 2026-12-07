@@ -9,6 +9,9 @@ import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import type { ToolRelayFrontServeResult } from '../../protocol/daemon-tool-relay-front-protocol'
 import * as processIdentity from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
+import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
+import { DaemonPtyRouter } from '../../providers/routing/daemon-pty-router'
+import { DegradedDaemonPtyProvider } from '../../providers/routing/degraded-daemon-pty-provider'
 
 let directory: string
 let server: DaemonServer
@@ -16,8 +19,10 @@ let client: DaemonClient
 let exit: () => void
 let prepare: () => Promise<void>
 let reconnect: () => Promise<void>
+let adapters: DaemonPtyAdapter[]
 
 beforeEach(async () => {
+  adapters = []
   directory = mkdtempSync(join(tmpdir(), 'pty-grants-'))
   const socketPath = getDaemonSocketPath(directory)
   const tokenPath = join(directory, 'daemon.token')
@@ -54,6 +59,9 @@ beforeEach(async () => {
   await reconnect()
 })
 afterEach(async () => {
+  for (const adapter of adapters) {
+    adapter.dispose()
+  }
   client?.disconnect()
   await server?.shutdown()
   vi.restoreAllMocks()
@@ -65,6 +73,7 @@ const payload = () => ({
   cols: 80,
   rows: 24,
   env: {
+    ORCA_PANE_KEY: 'tab-bot:leaf-bot',
     ORCA_AGENT_SESSION_ID: 'session-one',
     ORCA_AGENT_SESSION_SPAWN_TOKEN: 'spawn-one',
     ORCA_BOT_TOOLS_TOKEN: 'token-one'
@@ -77,6 +86,111 @@ const payload = () => ({
   }
 })
 const identity = { ptyId: 'pty-one', sessionId: 'session-one', spawnToken: 'spawn-one' }
+
+function mainAdapter() {
+  const adapter = new DaemonPtyAdapter({
+    socketPath: getDaemonSocketPath(directory),
+    tokenPath: join(directory, 'daemon.token')
+  })
+  adapters.push(adapter)
+  return adapter
+}
+
+it('publishes bot markers on fresh spawn and restart reattachment before session recovery', async () => {
+  const first = mainAdapter()
+  await first.spawn({ ...payload(), cwd: directory, isNewSession: true })
+  expect([...first.getBotCliPtyMarkers()]).toEqual([['pty-one', { paneKey: 'tab-bot:leaf-bot' }]])
+  first.dispose()
+  const restored = mainAdapter()
+  expect([...restored.getBotCliPtyMarkers()]).toEqual([])
+  await restored.attach('pty-one')
+  expect([...restored.getBotCliPtyMarkers()]).toEqual([
+    ['pty-one', { paneKey: 'tab-bot:leaf-bot' }]
+  ])
+  const router = new DaemonPtyRouter({ current: restored, legacy: [] })
+  const degraded = new DegradedDaemonPtyProvider({
+    current: restored,
+    legacy: [],
+    fallback: mainAdapter()
+  })
+  expect([...router.getBotCliPtyMarkers()]).toEqual([['pty-one', { paneKey: 'tab-bot:leaf-bot' }]])
+  expect([...degraded.getBotCliPtyMarkers()]).toEqual([
+    ['pty-one', { paneKey: 'tab-bot:leaf-bot' }]
+  ])
+  exit()
+  await expect.poll(() => [...restored.getBotCliPtyMarkers()]).toEqual([])
+})
+
+it('publishes bot markers in daemon inventory before main attaches the PTY', async () => {
+  await client.request('createOrAttach', payload())
+  const restored = mainAdapter()
+  expect([...restored.getBotCliPtyMarkers()]).toEqual([])
+  await restored.listProcesses()
+  expect([...restored.getBotCliPtyMarkers()]).toEqual([
+    ['pty-one', { paneKey: 'tab-bot:leaf-bot' }]
+  ])
+})
+
+it('recovers bot markers during startup adoption before session recovery', async () => {
+  await client.request('createOrAttach', { ...payload(), sessionId: 'folder:fixture@@serve-bot' })
+  const restored = mainAdapter()
+  expect(await restored.reconcileOnStartup(new Set(['folder:fixture']))).toEqual({
+    alive: ['folder:fixture@@serve-bot'],
+    killed: []
+  })
+  expect([...restored.getBotCliPtyMarkers()]).toEqual([
+    ['folder:fixture@@serve-bot', { paneKey: 'tab-bot:leaf-bot' }]
+  ])
+})
+
+it('keeps legacy fresh grant evidence but leaves a legacy reattach unmarked', async () => {
+  const request = DaemonClient.prototype.request
+  vi.spyOn(DaemonClient.prototype, 'request').mockImplementation(async function (
+    this: DaemonClient,
+    ...args
+  ) {
+    const result = await request.apply(this, args)
+    if (args[0] === 'createOrAttach' && result && typeof result === 'object') {
+      const legacy = { ...result } as Record<string, unknown>
+      delete legacy.botCli
+      return legacy
+    }
+    if (
+      args[0] === 'listSessions' &&
+      result &&
+      typeof result === 'object' &&
+      'sessions' in result
+    ) {
+      return {
+        ...result,
+        sessions: (result.sessions as Record<string, unknown>[]).map((session) => {
+          const legacy = { ...session }
+          delete legacy.botCli
+          return legacy
+        })
+      }
+    }
+    return result
+  })
+  const first = mainAdapter()
+  await first.spawn({ ...payload(), cwd: directory, isNewSession: true })
+  expect([...first.getBotCliPtyMarkers()]).toEqual([['pty-one', { paneKey: 'tab-bot:leaf-bot' }]])
+  await first.listProcesses()
+  expect([...first.getBotCliPtyMarkers()]).toEqual([['pty-one', { paneKey: 'tab-bot:leaf-bot' }]])
+  const identity = DaemonClient.prototype.getDaemonIdentity
+  vi.spyOn(DaemonClient.prototype, 'getDaemonIdentity').mockImplementation(function (
+    this: DaemonClient
+  ) {
+    const current = identity.call(this)
+    return current ? { ...current, launchNonce: 'replacement-daemon' } : null
+  })
+  await first.listProcesses()
+  expect([...first.getBotCliPtyMarkers()]).toEqual([])
+  first.dispose()
+  const restored = mainAdapter()
+  await restored.attach('pty-one')
+  expect([...restored.getBotCliPtyMarkers()]).toEqual([])
+})
 
 it('keeps a PTY grant across authenticated clients and removes it on physical exit', async () => {
   expect(client.getDaemonIdentity()?.ptyToolGrants).toBe(true)

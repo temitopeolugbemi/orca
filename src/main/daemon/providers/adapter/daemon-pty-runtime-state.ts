@@ -47,6 +47,7 @@ import type { ReadRunningWslDistros } from '../wsl/daemon-wsl-bridge-exit'
 import { WslBridgeBootIdentity } from '../wsl/daemon-wsl-bridge-boot-identity'
 
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
+import { BotCliPtyMarkers } from '../../../providers/pty/bot-cli-pty-markers'
 
 export type PendingDaemonSpawnOperation = {
   exitsBySessionId: Map<string, Omit<DaemonPtyRouterExitEvent, 'id'>[]>
@@ -127,6 +128,10 @@ export abstract class DaemonPtyRuntimeState {
     this.sleepRestoreSessionIds.delete(sessionId)
   })
   protected activeSessionIds = new Set<string>()
+  private readonly botCliPtyMarkers = new BotCliPtyMarkers()
+  getBotCliPtyMarkers = this.botCliPtyMarkers.read
+  protected syncBotCliPtyMarker = this.botCliPtyMarkers.sync
+  protected clearBotCliPtyMarkers = this.botCliPtyMarkers.clear
   protected getSizeUnsupported = false
   protected focusLossReportRejected = false
   protected sessionsAwaitingDaemonRecovery = new Set<string>()
@@ -187,6 +192,7 @@ export abstract class DaemonPtyRuntimeState {
       return
     }
     this.activeSessionIds.delete(sessionId)
+    this.syncBotCliPtyMarker(sessionId, null)
     this.inputClosedIncarnations.delete(sessionId)
     this.clearSessionAwaitingDaemonRecovery(sessionId)
     this.dirtySessionVersions.delete(sessionId)

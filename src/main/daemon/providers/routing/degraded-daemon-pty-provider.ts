@@ -25,6 +25,7 @@ import {
 import { DegradedDaemonFreshSpawnRouter } from './degraded-daemon-fresh-spawn-routing'
 import { DegradedDaemonOwnerRecovery } from './degraded-daemon-owner-recovery'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import { collectBotCliPtyMarkers } from '../../../providers/pty/bot-cli-pty-markers'
 
 export class DegradedDaemonPtyProvider implements IPtyProvider {
   readonly isDegraded = true
@@ -101,6 +102,8 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
 
   getPtyAvailability = (id: string): boolean | null =>
     this.providerFor(id).getPtyAvailability?.(id) ?? null
+
+  getBotCliPtyMarkers = () => collectBotCliPtyMarkers(this.allProviders())
 
   async probePtyLiveness(id: string): Promise<boolean | null> {
     const mapped = this.sessionProviders.get(id)
@@ -361,9 +364,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     return adoptOwningProvider(this.sessionProviders, this.allProviders(), sessionId)
   }
 
-  private allProviders(): IPtyProvider[] {
-    return [this.fallback, ...this.allDaemonAdapters()]
-  }
+  private allProviders = (): IPtyProvider[] => [this.fallback, ...this.allDaemonAdapters()]
 
   private allDaemonAdapters = (): DaemonPtyAdapter[] => [this.current, ...this.legacy]
 }

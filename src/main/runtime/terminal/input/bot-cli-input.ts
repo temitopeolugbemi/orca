@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { OrcaRuntimeWithTitlelessPaneAgentIdentity } from '../wait/titleless-pane-agent-identity'
 import {
   botCliSessionForPty,
+  isBotCliPty,
   assertBotCliPtyMutation,
   BotCliInputRefusedError
 } from '../../../bots/bot-cli-session-input'
@@ -26,7 +27,7 @@ export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithTitleles
   readBotCliInputHold(ptyId: string): 'prompt' | null {
     const record = botCliSessionForPty(ptyId)
     if (!record?.cli) {
-      return null
+      return isBotCliPty(ptyId) ? 'prompt' : null
     }
     if (
       this.botCliApprovals.hasOpenApproval(record.cli.paneKey) ||

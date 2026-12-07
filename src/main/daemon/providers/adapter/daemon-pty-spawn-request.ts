@@ -1,5 +1,6 @@
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import { ptyToolGrantKey, assertPtyToolGrantDaemon } from '../../protocol/daemon-pty-tool-grant'
+import { botCliMarkerForSpawn } from '../../../providers/pty/bot-cli-pty-markers'
 import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
@@ -218,6 +219,10 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       ) {
         throw new Error('The terminal daemon did not confirm the bot tool grant.')
       }
+      this.syncBotCliPtyMarker(
+        created.agentSessionEnsure?.owner.ptyId ?? context.sessionId,
+        botCliMarkerForSpawn(created, opts)
+      )
       return { ...created, answeringConnection }
     }
 

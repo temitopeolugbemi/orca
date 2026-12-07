@@ -1,6 +1,8 @@
 import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 import type { DaemonEndpointIdentity } from './daemon-hello-protocol'
 
+export type BotCliPtyMarker = { paneKey?: string }
+
 export type PtyToolGrant = {
   daemonInstance: string
   sessionId: string

@@ -1,5 +1,5 @@
 import type { DaemonLaunchNoteChange } from '../../daemon/protocol/daemon-launch-note-protocol'
-import type { PtyToolGrant } from '../../daemon/protocol/daemon-pty-tool-grant'
+import type { BotCliPtyMarker, PtyToolGrant } from '../../daemon/protocol/daemon-pty-tool-grant'
 import type {
   PtyFencedTerminationRequest,
   PtyFencedTerminationOutcome
@@ -126,6 +126,7 @@ type PtyProbeOptions = { signal?: AbortSignal }
 
 export type IPtyProvider = {
   readonly supportsPtyToolGrants?: true
+  getBotCliPtyMarkers?: () => ReadonlyMap<string, BotCliPtyMarker>
   /** SSH providers only: the relay session generation that registered them. */
   readonly providerGeneration?: number
   requestHostRpc?: (

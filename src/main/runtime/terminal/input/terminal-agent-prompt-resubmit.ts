@@ -1,5 +1,5 @@
 import { OrcaRuntimeWithBotCliInput } from './bot-cli-input'
-import { botCliSessionForPty } from '../../../bots/bot-cli-session-input'
+import { isBotCliPty } from '../../../bots/bot-cli-session-input'
 import { confirmBotCliMailNotice } from './bot-cli-mail-submit'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import {
@@ -85,7 +85,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         throw new Error('agent_prompt_blocked')
       }
     }
-    if (botCliSessionForPty(ptyId)) {
+    if (isBotCliPty(ptyId)) {
       return () =>
         confirmBotCliMailNotice({
           signal: this.getPtyLifecycleSignal(ptyId),

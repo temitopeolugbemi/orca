@@ -1,7 +1,8 @@
 // @orca-isolated-worker -- This suite owns the session store and recording PTY provider.
 import type * as Timers from 'node:timers/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { botCliInputFixture, PTY_ID, TERMINAL_HANDLE } from './bot-cli-input.test-fixture'
+import { botCliInputFixture, PANE_KEY, PTY_ID, TERMINAL_HANDLE } from './bot-cli-input.test-fixture'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   claudeInputScreen,
   MCP_SCREEN,
@@ -48,6 +49,26 @@ async function resumesOnce() {
   expect(pointerWrites()).toHaveLength(1)
   expect(enterWrites()).toHaveLength(1)
 }
+
+it('holds a marked bot pointer until its record loads and then delivers exactly once', async () => {
+  fixture.markers.set(PTY_ID, { paneKey: PANE_KEY })
+  setStructuredAgentSessionHost(null)
+  const message = fixture.message()
+  await vi.advanceTimersByTimeAsync(12_000)
+  expect(fixture.write.mock.calls).toEqual([])
+  expect(fixture.db.getMessageById(message.id)).toMatchObject({ delivered_at: null, read: 0 })
+  setStructuredAgentSessionHost(fixture.host)
+  fixture.status()
+  await fixture.screen(claudeInputScreen('', false))
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(pointerWrites()).toHaveLength(1)
+  expect(enterWrites()).toEqual([[PTY_ID, '\r']])
+  expect(fixture.db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+  fixture.runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(pointerWrites()).toHaveLength(1)
+  expect(enterWrites()).toHaveLength(1)
+})
 
 it('holds a pointer at a permission prompt and delivers once after dismissal', async () => {
   await fixture.screen(PERMISSION_SCREEN)

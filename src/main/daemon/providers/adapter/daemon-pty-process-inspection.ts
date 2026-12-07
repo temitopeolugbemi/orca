@@ -212,6 +212,7 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
     session: SessionInfo,
     opts: { activeOnlyIfReconciled?: boolean } = {}
   ): Promise<void> {
+    this.syncBotCliPtyMarker(session.sessionId, session.botCli)
     // Include background sessions in the final disconnect checkpoint.
     if (!opts.activeOnlyIfReconciled) {
       this.activeSessionIds.add(session.sessionId)

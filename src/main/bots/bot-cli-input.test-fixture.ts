@@ -32,6 +32,7 @@ import * as providers from '../ipc/pty/provider/registry'
 import { ptyOwnership } from '../ipc/pty/provider/ownership-state'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../providers/pty/provider-contract'
+import type { BotCliPtyMarker } from '../daemon/protocol/daemon-pty-tool-grant'
 import { WRITE_ACCEPTED } from '../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { claudeInputScreen } from './bot-cli-input-screen.test-fixture'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
@@ -95,7 +96,8 @@ export async function botCliInputFixture() {
     now
   })
   // Input rules read the real record store without starting a provider host.
-  setStructuredAgentSessionHost({ deps: { store } } as unknown as StructuredAgentSessionHost)
+  const host = { deps: { store } } as unknown as StructuredAgentSessionHost
+  setStructuredAgentSessionHost(host)
   vi.useFakeTimers({ fakeNodeBuiltins: true })
   const rows: AgentStatusIpcPayload[] = []
   const db = new OrchestrationDb(':memory:')
@@ -132,8 +134,10 @@ export async function botCliInputFixture() {
   })
   const resize = vi.fn()
   const kill = vi.fn((_ptyId: string) => undefined)
+  const markers = new Map<string, BotCliPtyMarker>()
   // Only the PTY transport is substituted; all input and mailbox rules run unchanged.
   const provider = {
+    getBotCliPtyMarkers: () => markers,
     write,
     writeWithSettlement: (ptyId: string, data: string) => {
       write(ptyId, data)
@@ -146,6 +150,9 @@ export async function botCliInputFixture() {
   } as unknown as IPtyProvider
   vi.spyOn(providers, 'getProviderForPty').mockReturnValue(provider)
   vi.spyOn(providers, 'tryGetProviderForPty').mockReturnValue(provider)
+  vi.spyOn(providers, 'registeredPtyProviders').mockReturnValue([
+    { provider, hostId: LOCAL_EXECUTION_HOST_ID }
+  ])
   const previousOwner = ptyOwnership.get(PTY_ID)
   ptyOwnership.set(PTY_ID, LOCAL_EXECUTION_HOST_ID)
   // Spawn and window callbacks are unused by this recording transport.
@@ -227,6 +234,8 @@ export async function botCliInputFixture() {
     return row
   }
   return {
+    host,
+    markers,
     runtime,
     store,
     db,
