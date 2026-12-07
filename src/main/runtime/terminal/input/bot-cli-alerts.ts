@@ -97,6 +97,21 @@ export abstract class OrcaRuntimeWithBotCliAlerts extends OrcaRuntimeWithTitlele
     }
   }
 
+  botCliPaneHasOpenDialog(ptyId: string): boolean {
+    const record = botCliSessionForPty(ptyId)
+    if (!record?.cli) {
+      return false
+    }
+    const { paneKey } = record.cli
+    const screenLines = this.readCurrentTrustedScreen(ptyId)?.lines.filter((line) => line.trim())
+    return (
+      this.botCliApprovals.readOpenApprovals(paneKey).length > 0 ||
+      (screenLines !== undefined &&
+        (showsClaudeDialog(screenLines) ||
+          screenLines.slice(-14).some((line) => /Space to select.*Esc to reject all/.test(line))))
+    )
+  }
+
   private readBotCliAlertSnapshot(ptyId: string): BotCliAlertSnapshot | null {
     const record = botCliSessionForPty(ptyId)
     if (

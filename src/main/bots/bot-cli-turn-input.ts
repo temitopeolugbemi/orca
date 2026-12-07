@@ -5,6 +5,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { botCliSessionForPane, botCliSessionForPty } from './bot-cli-session-input'
 import { recordBotCliTurn } from './bot-cli-turn-journal'
 import { appliedHookTurn } from '../agent-hooks/server/server-applied-hook-turn'
+import { botCliMailboxNotice } from '../../shared/bots/bot-cli-mailbox-tool'
 
 type Input = { id: string; body: AgentJournalMessageItem; writers: number; current: () => boolean }
 const pending = new Map<string, Map<string, Input>>()
@@ -85,8 +86,13 @@ export function observeBotCliTurn(event: AgentHookEventPayload): void {
   const inputs = staged.filter((input) => input.current())
   pending.delete(record.cli.ptyId)
   const text = event.payload.prompt ?? ''
-  const bodies = inputs.length
-    ? inputs.map(({ id, body }) => ({
+  const messageIds = inputs.flatMap(({ id }) => (id.startsWith('mail:') ? [id.slice(5)] : []))
+  const mailPrompt = messageIds.length > 0 && text.trim() === botCliMailboxNotice(messageIds).trim()
+  const promptInputs = inputs.filter(
+    ({ id, body }) => !mailPrompt || !id.startsWith('input:') || body.typedBy?.by !== 'host'
+  )
+  const bodies = promptInputs.length
+    ? promptInputs.map(({ id, body }) => ({
         id,
         body: body.typedBy ? { ...body, blocks: [{ type: 'text' as const, text }] } : body
       }))

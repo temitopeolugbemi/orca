@@ -11,6 +11,11 @@ import { botTurnFor } from './bot-turn-for'
 import { botCliJournalReads } from './bot-cli-turn-journal'
 import { forgetBotCliTurnInput } from './bot-cli-turn-input'
 import { homeConnector, ownerAsker } from './bot-home-senders.test-fixture'
+import {
+  claudeInputScreen,
+  MCP_SCREEN,
+  PERMISSION_SCREEN
+} from './bot-cli-input-screen.test-fixture'
 
 vi.mock('../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -46,11 +51,11 @@ async function hook(payload: Record<string, unknown>) {
   expect(response.status).toBe(204)
 }
 
-const prompt = () =>
+const prompt = (text = 'Read Orca mail') =>
   hook({
     hook_event_name: 'UserPromptSubmit',
     prompt_id: '11111111-1111-4111-8111-111111111111',
-    prompt: 'Read Orca mail'
+    prompt: text
   })
 // Captured before the fixture installs fake timers, so it waits in real time.
 const realSetTimeout = globalThis.setTimeout
@@ -77,6 +82,23 @@ const actsFor = () =>
 const reads = () =>
   settled(botCliJournalReads(fixture.host, fixture.store.requireWritableRecord(fixture.sessionId)))
 const read = (messageId: string) => settled(fixture.read(messageId))
+const windowWrite = (data: string) =>
+  createPtyWriteInput({ runtime: fixture.runtime }).writePtyInput({
+    id: PTY_ID,
+    data,
+    inputKind: 'driving'
+  })
+
+async function expectUnstampedPrompt(data: string) {
+  expect(await windowWrite(data)).toBe(true)
+  await prompt()
+  expect(await turn()).toMatchObject({
+    askers: [{ kind: 'unknown' }],
+    askedBy: [{ kind: 'unknown' }],
+    typedByAnother: true
+  })
+  expect(await actsFor()).toBe('someone_else')
+}
 
 it('records a raw Claude prompt through hook ingress before its delivered mail is read', async () => {
   const observed = vi.spyOn(fixture.runtime.terminalWorkerApprovals, 'observe')
@@ -101,11 +123,99 @@ it('records a raw Claude prompt through hook ingress before its delivered mail i
 
 it('attributes an owner typed raw CLI prompt to the owner', async () => {
   const input = createPtyWriteInput({ runtime: fixture.runtime })
-  expect(
-    await input.writePtyInput({ id: PTY_ID, data: 'Owner prompt', inputKind: 'driving' })
-  ).toBe(true)
-  await prompt()
+  const text = 'Hello !@#$%^&*() café 日本語 🙂'
+  expect(await input.writePtyInput({ id: PTY_ID, data: text, inputKind: 'driving' })).toBe(true)
+  await prompt(text)
   expect(await turn()).toMatchObject({ typedByOwner: true, askers: [{ kind: 'owner' }] })
+  expect(await actsFor()).toBe('owner')
+})
+
+it('leaves an SGR mouse report unstamped through raw hook ingress', async () => {
+  await expectUnstampedPrompt('\u001b[<0;42;7M\u001b[<0;42;7m')
+})
+
+it('leaves a legacy mouse report unstamped through raw hook ingress', async () => {
+  await expectUnstampedPrompt('\u001b[M !!')
+})
+
+it('leaves a DA1 reply unstamped through raw hook ingress', async () => {
+  await expectUnstampedPrompt('\u001b[?1;2c')
+})
+
+it('leaves a kitty key unstamped through raw hook ingress', async () => {
+  await expectUnstampedPrompt('\u001b[97;5u')
+})
+
+it('leaves a modifyOtherKeys key unstamped through raw hook ingress', async () => {
+  await expectUnstampedPrompt('\u001b[27;3;97~')
+})
+
+it('leaves a control string unstamped when its payload crosses PTY write chunks', async () => {
+  const data = `\u001b]52;c;${'a'.repeat(16 * 1024)}\u0007`
+  expect(await settled(Promise.resolve(windowWrite(data)))).toBe(true)
+  await expectUnstampedPrompt('\r')
+})
+
+it('attributes bracketed pasted text to the owner through raw hook ingress', async () => {
+  expect(await windowWrite('\u001b[200~Pasted café\r\n日本語\u001b[201~')).toBe(true)
+  await prompt('Pasted café\n日本語')
+  expect(await turn()).toMatchObject({ typedByOwner: true, askedBy: [{ kind: 'owner' }] })
+  expect(await actsFor()).toBe('owner')
+})
+
+it('keeps the owner stamp when Enter follows typed text', async () => {
+  expect(await windowWrite('Owner prompt')).toBe(true)
+  expect(await windowWrite('\r')).toBe(true)
+  await prompt('Owner prompt')
+  expect(await turn()).toMatchObject({ typedByOwner: true, askedBy: [{ kind: 'owner' }] })
+  expect(await actsFor()).toBe('owner')
+})
+
+it('leaves a recalled prompt unstamped after Up and Enter alone', async () => {
+  await expectUnstampedPrompt('\u001b[A\r')
+})
+
+it('does not stamp a digit answering an open hook approval', async () => {
+  await hook({
+    hook_event_name: 'PermissionRequest',
+    tool_use_id: 'tool-dialog',
+    tool_name: 'Bash'
+  })
+  expect(fixture.runtime.botCliApprovals.readOpenApprovals(PANE_KEY)).toHaveLength(1)
+  expect(await windowWrite('1')).toBe(true)
+  await hook({ hook_event_name: 'PostToolUse', tool_use_id: 'tool-dialog', tool_name: 'Bash' })
+  expect(fixture.runtime.botCliApprovals.readOpenApprovals(PANE_KEY)).toHaveLength(0)
+  await expectUnstampedPrompt('\r')
+})
+
+it('does not stamp a digit answering a trusted Claude permission screen', async () => {
+  await fixture.screen(PERMISSION_SCREEN)
+  expect(fixture.runtime.botCliApprovals.readOpenApprovals(PANE_KEY)).toHaveLength(0)
+  expect(await windowWrite('4')).toBe(true)
+  await fixture.screen(claudeInputScreen())
+  await expectUnstampedPrompt('\r')
+})
+
+it('does not stamp text answering the trusted Claude MCP dialog', async () => {
+  await fixture.screen(MCP_SCREEN)
+  expect(await windowWrite(' ')).toBe(true)
+  await fixture.screen(claudeInputScreen())
+  await expectUnstampedPrompt('\r')
+})
+
+it('keeps owner typed ahead text while Claude is busy without a dialog', async () => {
+  fixture.status('working')
+  expect(await windowWrite('Next owner prompt')).toBe(true)
+  await prompt('Next owner prompt')
+  expect(await turn()).toMatchObject({ typedByOwner: true, askedBy: [{ kind: 'owner' }] })
+  expect(await actsFor()).toBe('owner')
+})
+
+it('retains the owner stamp after typed text is deleted with Backspace', async () => {
+  expect(await windowWrite('x')).toBe(true)
+  expect(await windowWrite('\u007f')).toBe(true)
+  await prompt('An unstamped prompt')
+  expect(await turn()).toMatchObject({ typedByOwner: true, askedBy: [{ kind: 'owner' }] })
   expect(await actsFor()).toBe('owner')
 })
 
@@ -126,6 +236,28 @@ it('attributes terminal send input to no one after a raw CLI prompt', async () =
     askedBy: [{ kind: 'unknown' }],
     typedByAnother: true
   })
+  expect(await actsFor()).toBe('someone_else')
+})
+
+it('keeps an agent Enter stamp through the runtime write path', async () => {
+  expect(await windowWrite('Owner draft')).toBe(true)
+  const sent = await settled(
+    fixture.dispatcher.dispatch(
+      {
+        id: 'agent-enter',
+        authToken: '',
+        method: 'terminal.send',
+        params: { terminal: TERMINAL_HANDLE, enter: true }
+      },
+      { caller: { kind: 'local-cli' } }
+    )
+  )
+  expect(sent).toMatchObject({ ok: true, result: { send: { accepted: true } } })
+  await prompt()
+  const window = await settled((await reads()).operationWindow({ latestTurns: 1 }))
+  expect(window.snapshot.items.map((item) => item.body)).toContainEqual(
+    expect.objectContaining({ kind: 'message', typedBy: { by: 'agent' } })
+  )
   expect(await actsFor()).toBe('someone_else')
 })
 
@@ -160,10 +292,75 @@ it('keeps a delivered mail turn from acting for the owner after window input was
     expect(
       await input.writePtyInput({ id: PTY_ID, data: '\u001b[?1;2c', inputKind: 'driving' })
     ).toBe(true)
-    await prompt()
-    expect((await turn()).askedBy).toContainEqual(
-      expect.objectContaining({ kind: 'person', userId: 'USTRANGER', role: 'member' })
+    expect(await windowWrite('Owner draft')).toBe(true)
+    const message = fixture.db.getAllMessagesForHandle(TERMINAL_HANDLE)[0]!
+    await prompt(
+      ` \tOrca mail: use mcp__orca__read_message with messageId for each: ${message.id}.\n`
     )
+    expect((await turn()).askedBy).toEqual([
+      expect.objectContaining({ kind: 'person', userId: 'USTRANGER', role: 'member' })
+    ])
+    expect((await read(message.id)).isError).not.toBe(true)
+    expect((await turn()).askedBy).toEqual([
+      expect.objectContaining({ kind: 'person', userId: 'USTRANGER', role: 'member' })
+    ])
+    expect(await actsFor()).toBe('someone_else')
+  } finally {
+    connector.seam.dispose('connectors_disabled')
+  }
+})
+
+it('keeps an owner prompt stamp when staged mail has a different pointer notice', async () => {
+  const connector = homeConnector(fixture)
+  try {
+    await connector.start({ ...ownerAsker, role: 'member', userId: 'USTRANGER' })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await windowWrite('Owner prompt')).toBe(true)
+    await prompt('Owner prompt')
+    expect((await turn()).askedBy).toEqual([
+      expect.objectContaining({ kind: 'person', userId: 'USTRANGER', role: 'member' }),
+      { kind: 'owner' }
+    ])
+    expect(await actsFor()).toBe('someone_else')
+  } finally {
+    connector.seam.dispose('connectors_disabled')
+  }
+})
+
+it('keeps agent stamps and owner mail provenance when a pointer drops window stamps', async () => {
+  const connector = homeConnector(fixture)
+  try {
+    const sent = await fixture.dispatcher.dispatch(
+      {
+        id: 'agent-before-mail',
+        authToken: '',
+        method: 'terminal.send',
+        params: { terminal: TERMINAL_HANDLE, text: 'Agent prompt', enter: false }
+      },
+      { caller: { kind: 'local-cli' } }
+    )
+    expect(sent).toMatchObject({ ok: true, result: { send: { accepted: true } } })
+    await connector.start()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await windowWrite('Owner draft')).toBe(true)
+    const message = fixture.db.getAllMessagesForHandle(TERMINAL_HANDLE)[0]!
+    await prompt(`Orca mail: use mcp__orca__read_message with messageId for each: ${message.id}.`)
+    const window = await settled((await reads()).operationWindow({ latestTurns: 1 }))
+    const bodies = window.snapshot.items.map((item) => item.body)
+    expect(bodies).toContainEqual(
+      expect.objectContaining({
+        kind: 'message',
+        asker: expect.objectContaining({ userId: 'UOWNER', role: 'owner' })
+      })
+    )
+    expect(bodies).toContainEqual(
+      expect.objectContaining({ kind: 'message', typedBy: { by: 'agent' } })
+    )
+    expect(bodies).not.toContainEqual(
+      expect.objectContaining({ kind: 'message', typedBy: { by: 'host' } })
+    )
+    expect((await read(message.id)).isError).not.toBe(true)
+    expect(await turn()).toMatchObject({ askedBy: [{ kind: 'unknown' }], typedByAnother: true })
     expect(await actsFor()).toBe('someone_else')
   } finally {
     connector.seam.dispose('connectors_disabled')

@@ -20,6 +20,7 @@ import {
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 import { stageBotCliTypist } from '../../../bots/bot-cli-turn-input'
 import { typedByOf } from '../../../runtime/rpc/callers/rpc-caller-typed-by'
+import { terminalInputHasText } from '../../../../shared/terminal/input/terminal-input-text'
 
 export function isMainWindowPtyIpcEvent(
   event: IpcMainEvent | IpcMainInvokeEvent,
@@ -101,7 +102,15 @@ export function createPtyWriteInput(deps: {
     if (second.done) {
       return writeChunk(provider, id, first.value, verify)
     }
-    return writePtyProviderInputChunks(provider, id, chunks, first.value, second.value, verify)
+    return writePtyProviderInputChunks(
+      provider,
+      id,
+      chunks,
+      first.value,
+      second.value,
+      verify,
+      terminalInputHasText(data)
+    )
   }
 
   const acceptedSettlement = (id: string, settlement: WriteSettlement): boolean => {
@@ -120,11 +129,13 @@ export function createPtyWriteInput(deps: {
     provider: IPtyProvider,
     id: string,
     data: string,
-    verify: boolean
+    verify: boolean,
+    hasText = terminalInputHasText(data)
   ): boolean | Promise<boolean> => {
-    const rollback = data
-      ? stageBotCliTypist(id, typedByOf({ caller: { kind: 'desktop' }, runtime: runtime ?? {} })!)
-      : undefined
+    const rollback =
+      hasText && !runtime?.botCliPaneHasOpenDialog(id)
+        ? stageBotCliTypist(id, typedByOf({ caller: { kind: 'desktop' }, runtime: runtime ?? {} })!)
+        : undefined
     if (!verify) {
       const accepted = provider.write(id, data) !== false
       if (!accepted) {
@@ -182,14 +193,15 @@ export function createPtyWriteInput(deps: {
     chunks: Iterator<string>,
     firstChunk: string,
     secondChunk: string,
-    verify: boolean
+    verify: boolean,
+    hasText: boolean
   ): Promise<boolean> => {
     try {
       let chunk: IteratorResult<string> = { done: false, value: firstChunk }
       let nextChunk: IteratorResult<string> = { done: false, value: secondChunk }
       let wroteChunk = false
       while (!chunk.done) {
-        const accepted = writeChunk(provider, id, chunk.value, verify)
+        const accepted = writeChunk(provider, id, chunk.value, verify, hasText)
         if (!(typeof accepted === 'boolean' ? accepted : await accepted)) {
           if (wroteChunk) {
             // An accepted prefix is already in the PTY, so this is not a clean refusal.
