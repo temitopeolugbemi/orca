@@ -198,6 +198,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     trustWorktreeId: args.trustWorktreeId,
     cwd: input.cwd,
     store: input.store,
+    additionalDirectories: mcp.botCliAdditionalDirectories,
     isFreshLaunch: !input.preAdoptedStablePane && launchCommand !== undefined,
     settings: input.getSettings?.(),
     env,

@@ -327,8 +327,12 @@ it('trusts the bot folder in the selected account before spawn when automatic tr
   await writeFile(otherConfig, original)
   await launchBotCliSession(fixture.context, fixture.bot.id)
   const key = fixture.folder.replaceAll('\\', '/')
+  const linked = join(fixture.root, 'bot-linked-skills', fixture.bot.id).replaceAll('\\', '/')
   expect(JSON.parse(fixture.launches[0]!.configAtSpawn)).toEqual({
-    projects: { [key]: { hasTrustDialogAccepted: true } }
+    projects: {
+      [key]: { hasTrustDialogAccepted: true },
+      [linked]: { hasTrustDialogAccepted: true }
+    }
   })
   expect(await readFile(otherConfig, 'utf8')).toBe(original)
 })

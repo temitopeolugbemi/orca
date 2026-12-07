@@ -30,7 +30,7 @@ export async function botCliSessionCommand(
     mailboxUrl: string
     additionalDirectories: readonly string[]
   }
-): Promise<string> {
+): Promise<{ command: string; additionalDirectories: readonly string[] }> {
   if (await claudeRefusesMcpConfig(launch, 'claude')) {
     throw new Error(
       'Claude Code’s organization settings do not allow this session’s MCP configuration.'
@@ -82,5 +82,5 @@ export async function botCliSessionCommand(
       launch.envToDelete.splice(index, 1)
     }
   }
-  return command
+  return { command, additionalDirectories: session.additionalDirectories }
 }

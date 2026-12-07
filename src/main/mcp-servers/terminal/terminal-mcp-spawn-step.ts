@@ -35,13 +35,14 @@ export async function withSpawnTerminalMcpServers(
   command: string | undefined
   pane: TerminalMcpPaneLaunch | null
   ptyToolGrant?: PtyToolGrant
+  botCliAdditionalDirectories?: readonly string[]
 }> {
   const botCli = takeBotCliSessionSpawn(spawn.paneKey)
   if (botCli) {
     if (spawn.preAdoptedStablePane || launch.connectionId || spawn.codexRuntime === 'wsl') {
       throw new Error('Bot CLI sessions require a new terminal on the bot’s native host.')
     }
-    const command = await botCli({
+    const { command, additionalDirectories } = await botCli({
       ...launch,
       command: 'claude',
       cwd: spawn.cwd,
@@ -56,6 +57,7 @@ export async function withSpawnTerminalMcpServers(
     }
     return {
       command,
+      botCliAdditionalDirectories: additionalDirectories,
       pane: null,
       ptyToolGrant: {
         ...pin,

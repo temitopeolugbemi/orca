@@ -49,6 +49,8 @@ export function applyAgentWorkspaceTrustToSpawn(
     trustWorktreeId?: string
     /** The resolved folder the agent starts in; floating terminals have only this. */
     cwd: string | undefined
+    /** Exact --add-dir paths from the native bot CLI command. */
+    additionalDirectories?: readonly string[]
     store:
       | ({
           getFolderWorkspace: (id: string) => { folderPath: string } | undefined
@@ -85,15 +87,21 @@ export function applyAgentWorkspaceTrustToSpawn(
   if (!workspacePath) {
     return null
   }
-  return applyAgentWorkspaceTrust(preset, workspacePath, {
+  const context = {
     env: args.env,
     claudeAuth: args.claudeAuth,
     wslDistro: args.wslDistro,
     connectionId: args.connectionId,
     codexHome: args.codexHome
-  }).then((fields) => {
+  }
+  return applyAgentWorkspaceTrust(preset, workspacePath, context).then(async (fields) => {
     if (fields.agentWorkspaceTrust) {
       args.spawnOptions.agentWorkspaceTrust = fields.agentWorkspaceTrust
+    }
+    if (preset === 'claude' && !args.connectionId) {
+      for (const directory of args.additionalDirectories ?? []) {
+        await applyAgentWorkspaceTrust(preset, directory, context)
+      }
     }
   })
 }

@@ -1,8 +1,9 @@
 import type { TerminalMcpLaunch } from '../mcp-servers/terminal/terminal-mcp-delivery'
+import type { botCliSessionCommand } from './bot-cli-session-command'
 
 type Prepare = (
   launch: TerminalMcpLaunch & { env: Record<string, string>; envToDelete: string[] }
-) => Promise<string>
+) => ReturnType<typeof botCliSessionCommand>
 const preparations = new Map<string, Prepare>()
 
 export function prepareBotCliSessionSpawn(paneKey: string, prepare: Prepare): () => void {
