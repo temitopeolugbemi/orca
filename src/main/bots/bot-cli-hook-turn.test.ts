@@ -144,6 +144,26 @@ it('retains delivered mail provenance across a raw CLI prompt and MCP read', asy
   }
 })
 
+it('keeps a delivered mail turn from acting for the owner after window input was staged first', async () => {
+  const connector = homeConnector(fixture)
+  try {
+    await connector.start({ ...ownerAsker, role: 'member', userId: 'USTRANGER' })
+    await vi.advanceTimersByTimeAsync(10_000)
+    const input = createPtyWriteInput({ runtime: fixture.runtime })
+    // The window's terminal answers Claude's queries through the same write path as typing.
+    expect(
+      await input.writePtyInput({ id: PTY_ID, data: '\u001b[?1;2c', inputKind: 'driving' })
+    ).toBe(true)
+    await prompt()
+    expect((await turn()).askedBy).toContainEqual(
+      expect.objectContaining({ kind: 'person', userId: 'USTRANGER', role: 'member' })
+    )
+    expect(await actsFor()).toBe('someone_else')
+  } finally {
+    connector.seam.dispose('connectors_disabled')
+  }
+})
+
 it('makes a raw CLI prompt no Orca input stamped act for no one', async () => {
   await prompt()
   expect(await turn()).toMatchObject({ askers: [{ kind: 'unknown' }], typedByAnother: true })
