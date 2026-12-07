@@ -19,6 +19,7 @@ const MAX_UNREADABLE_DEFERRED_RESUMES = 15
 
 /** How a typed notice's Enter is confirmed; see armMailNoticeSubmitCheck. */
 export type OrchestrationPointerSubmitCheck = {
+  observeDelivery?: (ptyId: string, messageIds: readonly string[], held: boolean) => void
   armSubmitCheck: (
     handle: string,
     ptyId: string,
@@ -118,6 +119,7 @@ export function submitOrchestrationMailboxPointer(
             ? deps.isPtyBlockedBeforeEnter(input.ptyId)
             : deps.isPtyAwaitingUserInput(input.ptyId)
       const deferEnter = (unreadableResumes = input.unreadableResumes ?? 0): void => {
+        deps.observeDelivery?.(input.ptyId, messageIds, true)
         deps.state.deferFlightUntilIdle(input.ptyId)
         input.flight.submitEnter = () =>
           submitOrchestrationMailboxPointer(deps, {
@@ -194,6 +196,7 @@ export function submitOrchestrationMailboxPointer(
             return
           }
           if (held) {
+            deps.observeDelivery?.(input.ptyId, messageIds, true)
             // Left in the prompt: no redrive types another notice over it.
             releaseWithoutRedrive = true
             deps.reportHeldNotice(terminal, messageIds)

@@ -112,7 +112,8 @@ it('reports the live PTY and persists its first confirmed end time', async () =>
     startedAt: 1796591000000,
     endedAt: null,
     live: true,
-    lease: 'live'
+    lease: 'live',
+    alerts: []
   })
   clock.mockReturnValue(1796591001000)
   await fixture.runtime.onPtyExit(launched.ptyId, 0, undefined, { hostExitConfirmed: true })

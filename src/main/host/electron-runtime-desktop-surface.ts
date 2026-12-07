@@ -1,7 +1,10 @@
 import { BrowserWindow, Notification, powerMonitor, webContents } from 'electron'
 import { isResourceWindowVisible } from '../window/visibility/resource-view-admission'
 import { readDesktopAwayState } from '../notifications/desktop-away-state'
-import { showDesktopNotification } from '../notifications/desktop-notification'
+import {
+  closeDesktopNotification,
+  showDesktopNotification
+} from '../notifications/desktop-notification'
 import type { RuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import { electronRendererWindows } from './electron-renderer-windows'
 import { translateMain } from '../i18n/main-i18n'
@@ -14,15 +17,31 @@ import {
   resolveChosenNotificationSound
 } from './electron-notification-chosen-sound'
 
+const ownerNotices = new Map<string, { notification?: Notification }>()
+
 export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
   translateNotification: translateMain,
   isAwayForMobileNotifications: () => readDesktopAwayState(powerMonitor),
-  showNotification: ({ title, body, sound }) => {
+  showNotification: ({ title, body, sound, notificationId }) => {
     if (!Notification.isSupported()) {
       return false
     }
+    const pending: { notification?: Notification } = {}
+    if (notificationId) {
+      ownerNotices.set(notificationId, pending)
+    }
     const show = ({ silent, play }: ChosenNotificationSound): void => {
-      showDesktopNotification(new Notification({ title, body, silent }))
+      if (notificationId && ownerNotices.get(notificationId) !== pending) {
+        return
+      }
+      const notification = new Notification({ title, body, silent })
+      pending.notification = notification
+      notification.once('close', () => {
+        if (notificationId && ownerNotices.get(notificationId) === pending) {
+          ownerNotices.delete(notificationId)
+        }
+      })
+      showDesktopNotification(notification)
       play?.()
     }
     const chosen = resolveChosenNotificationSound(sound)
@@ -32,6 +51,13 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
       show(chosen)
     }
     return true
+  },
+  dismissNotification: (notificationId) => {
+    const pending = ownerNotices.get(notificationId)
+    ownerNotices.delete(notificationId)
+    if (pending?.notification) {
+      closeDesktopNotification(pending.notification)
+    }
   },
   sendToRenderers: (channel, payload) => {
     for (const window of BrowserWindow.getAllWindows()) {

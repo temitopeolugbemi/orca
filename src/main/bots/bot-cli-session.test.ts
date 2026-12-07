@@ -63,6 +63,35 @@ it('launches Full access with the chat bypass flag', async () => {
   ])
 })
 
+it('starts the bot screen canary after launch without needing a hook or delivery', async () => {
+  vi.useFakeTimers({ fakeNodeBuiltins: true })
+  try {
+    const notices: unknown[] = []
+    fixture.runtime.onNotificationDispatched((event) => {
+      if (event.type === 'notification') {
+        notices.push(event)
+      }
+    })
+    const launched = await launchBotCliSession(fixture.context, fixture.bot.id)
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(notices).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toMatchObject({
+      paneKey: launched.paneKey,
+      notificationId: expect.stringContaining(':unrecognised-screen:')
+    })
+    expect((await readBotCliSessionStatus(fixture.context, launched.sessionId)).alerts).toEqual([
+      'unrecognised-screen'
+    ])
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(notices).toHaveLength(1)
+  } finally {
+    fixture.runtime.botCliAlerts.dispose()
+    vi.useRealTimers()
+  }
+})
+
 it('refuses an unmappable permission before creating a session', async () => {
   Object.assign(fixture.bot, { permissionMode: 'future-mode' })
   await expect(launchBotCliSession(fixture.context, fixture.bot.id)).rejects.toThrow(

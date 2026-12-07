@@ -166,6 +166,7 @@ export async function launchBotCliSession(context: RpcContext, botId: string) {
     if (runtime.getPtyLivenessVerdict(cli.ptyId)?.status === 'exited') {
       throw new Error('The bot CLI terminal ended before its lease was ready.')
     }
+    runtime.botCliAlerts.watch(cli.ptyId)
     return {
       sessionId,
       kind: 'cli' as const,

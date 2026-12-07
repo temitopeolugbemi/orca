@@ -1,12 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { OrcaRuntimeWithTitlelessPaneAgentIdentity } from '../wait/titleless-pane-agent-identity'
+import { OrcaRuntimeWithBotCliAlerts } from './bot-cli-alerts'
 import {
   botCliSessionForPty,
   isBotCliPty,
   assertBotCliPtyMutation,
   BotCliInputRefusedError
 } from '../../../bots/bot-cli-session-input'
-import { BotCliSessionApprovals } from '../../../bots/bot-cli-session-approvals'
 import { getActiveRpcCaller } from '../../rpc/callers/active-call'
 import { isAgentRpcCaller } from '../../rpc/callers/rpc-caller-identity'
 import {
@@ -21,9 +20,7 @@ import { findTerminalWaitBlockedSignal } from '../../agent-state-rules/blocked-t
 import { CLAUDE_COMPOSER_PROMPT } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { COMPOSER_FRAME_LINE } from '../../../../shared/terminal/input/terminal-composer-draft'
 
-export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithTitlelessPaneAgentIdentity {
-  readonly botCliApprovals = new BotCliSessionApprovals()
-
+export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithBotCliAlerts {
   readBotCliInputHold(ptyId: string): 'prompt' | null {
     const record = botCliSessionForPty(ptyId)
     if (!record?.cli) {
@@ -59,6 +56,10 @@ export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithTitleles
     ) {
       return 'prompt'
     }
+    return this.readBotCliComposerHold(ptyId)
+  }
+
+  protected readBotCliComposerHold(ptyId: string): 'prompt' | null {
     const screen = this.readCurrentTrustedScreen(ptyId)
     const context =
       this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext() ??
@@ -97,6 +98,7 @@ export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithTitleles
       if (!this.readBotCliInputHold(ptyId)) {
         return
       }
+      this.botCliAlerts.holdDelivery(ptyId)
       await delay(1000, undefined, { signal: this.getPtyLifecycleSignal(ptyId) })
       await this.catchUpTrustedScreen(ptyId)
     }

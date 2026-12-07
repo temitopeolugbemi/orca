@@ -256,6 +256,7 @@ export async function botCliInputFixture() {
       afterEnter = callback
     },
     async close() {
+      runtime.botCliAlerts.dispose()
       vi.clearAllTimers()
       vi.useRealTimers()
       vi.restoreAllMocks()

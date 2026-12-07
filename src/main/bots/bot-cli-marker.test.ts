@@ -152,6 +152,7 @@ it('refuses delayed teammate binary input on a marked bot without its store', as
 
 it('refuses every agent input kind on a marked bot while its store is unavailable', async () => {
   markWithoutStore()
+  expect(fixture.runtime.readBotCliInputHold(PTY_ID)).toBe('prompt')
   for (const caller of AGENTS) {
     const response = await fixture.dispatcher.dispatch(
       {
@@ -178,7 +179,6 @@ it('refuses every agent input kind on a marked bot while its store is unavailabl
       ).toThrow('idle Claude composer')
     }
   }
-  expect(fixture.runtime.readBotCliInputHold(PTY_ID)).toBe('prompt')
   expect(fixture.write.mock.calls).toEqual([])
 })
 

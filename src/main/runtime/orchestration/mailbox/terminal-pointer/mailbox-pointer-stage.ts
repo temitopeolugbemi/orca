@@ -75,6 +75,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   flight.processIncarnation = expectedTarget.processIncarnation
   flight.mailboxHandle = args.mailboxHandle
   flight.stagedMessageIds = args.messages.map((message) => message.id)
+  args.deps.observeDelivery?.(ptyId, flight.stagedMessageIds, false)
   try {
     if (
       !db.stageMailboxPointerEnter(flight.stagedMessageIds, reservationTarget) ||
@@ -174,6 +175,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           writePty: args.deps.writePty,
           armSubmitCheck: args.deps.armSubmitCheck,
           reportHeldNotice: args.deps.reportHeldNotice,
+          observeDelivery: args.deps.observeDelivery,
           settle: args.settle,
           redrive: args.redrive
         },

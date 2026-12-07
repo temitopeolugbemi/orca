@@ -28,6 +28,8 @@ import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-sur
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
+import type { OwnerNotice } from './owner-notice'
+export type { OwnerNotice } from './owner-notice'
 
 export type MobileNotificationDispatchEvent = {
   type: 'notification'
@@ -72,20 +74,6 @@ export type MobilePushRegistrar = {
   register(input: MobilePushRegisterInput): Promise<MobilePushRegisterResult>
   unregister(deviceId: string): Promise<{ unregistered: boolean }>
   coveredTokenDigests(request: PushCoverageRequest): Promise<string[]>
-}
-
-/** Host news for its owner with no agent turn behind it; `id` keys its cooldown and its phone notice. */
-export type OwnerNotice = {
-  id: string
-  title: string
-  body: string
-  /** Where a phone opens on tap. */
-  worktreeId?: string
-  paneKey?: string
-  /** False when the phone already hears it another way, like a failed turn's own push. */
-  phone?: false
-  /** False when this host's windows already show it, like an access request's toast. */
-  desktop?: false
 }
 
 export class RuntimeMobileNotificationController {
@@ -227,6 +215,7 @@ export class RuntimeMobileNotificationController {
   }
 
   dismiss(notificationId: string): void {
+    getRuntimeDesktopSurface().dismissNotification?.(notificationId)
     // Reads rebuild ids for alerts that never went out (chat panes, silenced workers); each would cost a silent push.
     if (this.dismissalStore && !this.dismissalStore.hasLiveDelivery(notificationId)) {
       return
@@ -324,7 +313,12 @@ export class RuntimeMobileNotificationController {
         volume: settings.customSoundVolume
       }
       try {
-        getRuntimeDesktopSurface().showNotification({ title, body, sound })
+        getRuntimeDesktopSurface().showNotification({
+          title,
+          body,
+          sound,
+          ...(notice.dismissible ? { notificationId: id } : {})
+        })
       } catch {
         // Headless runtimes still relay the notice to phones.
       }

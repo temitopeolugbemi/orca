@@ -80,7 +80,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   }
   /** Terminal workers' waiting permission prompts, answerable by their coordinator. */
   readonly terminalWorkerApprovals = createRuntimeTerminalWorkerApprovals({
-    observeBotCliApproval: (event) => this.botCliApprovals.observe(event),
+    observeBotCliApproval: (event) => this.observeBotCliHook(event),
     workerTurnStopReportDeps: this.workerTurnStopReportDeps,
     terminalWorkerResolution: this.terminalWorkerResolution,
     getPtyRecordForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
@@ -242,6 +242,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       this.terminalWorkerApprovals.observePaneChange(change)
     )
     this.agentTransitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))
+    this.agentTransitions.subscribe((change) => this.observeBotCliPane(change))
     this.agentTransitions.subscribe((change) => this.workerAutoReleaseActivity.observePane(change))
     const saveMovedWorkerSessions = watchMovedWorkerResumeSessions(
       this,

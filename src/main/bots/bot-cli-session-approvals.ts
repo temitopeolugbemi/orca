@@ -5,6 +5,7 @@ type BotCliApproval = {
   sessionId: string
   toolUseId: string | undefined
   helper: string | undefined
+  openedAt: number
 }
 
 export class BotCliSessionApprovals {
@@ -28,7 +29,8 @@ export class BotCliSessionApprovals {
         current.push({
           sessionId: record.sessionId,
           toolUseId: event.toolUseId,
-          helper: event.toolAgentId
+          helper: event.toolAgentId,
+          openedAt: Date.now()
         })
       }
       this.open.set(event.paneKey, current)
@@ -67,5 +69,17 @@ export class BotCliSessionApprovals {
       record?.cli?.endedAt === null &&
       this.open.get(paneKey)?.some((approval) => approval.sessionId === record.sessionId) === true
     )
+  }
+
+  readOpenApprovals(paneKey: string): { key: string; openedAt: number }[] {
+    const record = botCliSessionForPane(paneKey)
+    return record?.cli?.endedAt === null
+      ? (this.open.get(paneKey) ?? [])
+          .filter((approval) => approval.sessionId === record.sessionId)
+          .map((approval) => ({
+            key: JSON.stringify([approval.sessionId, approval.toolUseId, approval.helper]),
+            openedAt: approval.openedAt
+          }))
+      : []
   }
 }

@@ -41,5 +41,12 @@ export async function readBotCliSessionStatus(context: RpcContext, sessionId: st
         verdict?.status !== 'unverifiable' &&
         context.runtime.resolveTerminalIdentity(cli.terminal).live))
   const { spawnToken: _spawnToken, daemonInstance: _daemonInstance, ...identity } = cli
-  return { sessionId, kind: record.kind, ...identity, live, lease: record.lease.claimStatus }
+  return {
+    sessionId,
+    kind: record.kind,
+    ...identity,
+    live,
+    lease: record.lease.claimStatus,
+    alerts: context.runtime.botCliAlerts.status(cli.ptyId)
+  }
 }

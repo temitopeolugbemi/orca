@@ -104,7 +104,9 @@ export async function botCliSessionFixture() {
       agent: options.startupAgent ?? 'codex',
       settings: {
         agentPermissionDefault: 'full-access',
-        agentDefaultArgs: { claude: '--mcp-config=personal.json --dangerously-skip-permissions' }
+        agentDefaultArgs: {
+          claude: '--mcp-config=agent-defaults.json --dangerously-skip-permissions'
+        }
       },
       agentArgs: options.agentArgs,
       sessionOptions: options.sessionOptions,
@@ -248,6 +250,7 @@ export async function botCliSessionFixture() {
     context,
     launches,
     async close() {
+      runtime.botCliAlerts.dispose()
       daemon.close()
       setStructuredAgentSessionHost(null)
       vi.restoreAllMocks()

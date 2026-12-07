@@ -5,6 +5,11 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { PointerDeliveryDependencies } from './mailbox-pointer-delivery-contract'
+import {
+  isMailboxTerminalTakingInput,
+  type OrchestrationMailboxTerminal
+} from '../routing/mailbox-owner'
 
 export type OrchestrationMessageWaiter = { typeFilter: string[] | undefined }
 
@@ -91,6 +96,38 @@ export function selectOrchestrationPointerBatch(
     }),
     heldDeliveryId: held?.id
   }
+}
+
+export function checkOrchestrationPointerSettlement<T extends OrchestrationMessageWaiter>(
+  deps: PointerDeliveryDependencies<T>,
+  terminal: OrchestrationMailboxTerminal,
+  options: { mailboxHandle: string; reservedTypes?: ReadonlySet<string> }
+): boolean | 'stopping' {
+  const settled =
+    isMailboxTerminalTakingInput(terminal) &&
+    deps.isAgentSettledForDelivery(
+      terminal.ptyId,
+      new Map([[options.mailboxHandle, options.reservedTypes]])
+    )
+  const db = deps.getDb()
+  if (settled || !db || !deps.observeDelivery) {
+    return settled
+  }
+  const batch = selectOrchestrationPointerBatch({
+    db,
+    ...options,
+    reservedTypes: options.reservedTypes,
+    waiters: deps.getMessageWaiters(options.mailboxHandle),
+    excludeRunOwnedDirect: options.mailboxHandle === terminal.handle
+  })
+  deps.observeDelivery(
+    terminal.ptyId,
+    [...batch.messages, ...db.getPendingMailboxPointerMessages(options.mailboxHandle)].map(
+      (message) => message.id
+    ),
+    true
+  )
+  return settled
 }
 
 export function shouldReleaseOrchestrationPointer(

@@ -2,6 +2,7 @@ import { noteQuestionEdge } from '../../db/messages/question-edges'
 import type { PointerDeliveryDependencies } from './mailbox-pointer-delivery-contract'
 import {
   hasUnfilteredOrchestrationWaiter,
+  checkOrchestrationPointerSettlement,
   selectOrchestrationPointerBatch,
   type OrchestrationMessageWaiter
 } from './mailbox-pointer-eligibility'
@@ -75,9 +76,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     }
     const { ptyId } = terminal
     // Gate live, settled input at this shared commit point; refusal parks for recheck instead of dropping mail.
-    const settled =
-      isMailboxTerminalTakingInput(terminal) &&
-      this.deps.isAgentSettledForDelivery(ptyId, new Map([[mailboxHandle, options.reservedTypes]]))
+    const settled = checkOrchestrationPointerSettlement(this.deps, terminal, options)
     // A Stop's hold only delays typing: its release redelivers this terminal, so nothing parks behind it.
     if (settled === 'stopping') {
       return

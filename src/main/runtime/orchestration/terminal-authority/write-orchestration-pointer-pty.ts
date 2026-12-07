@@ -42,6 +42,8 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
 
   protected orchestrationPointerPty(): OrchestrationPointerPty {
     return {
+      observeDelivery: (ptyId, messageIds, held) =>
+        this.observeBotCliPointer(ptyId, messageIds, held),
       isAgentSettledForDelivery: (ptyId, reserved) => {
         if (this.readBotCliInputHold(ptyId)) {
           this.armDeliveryRecheck(ptyId, reserved)
@@ -53,6 +55,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       writePty: (ptyId, data) => {
         if (this.readBotCliInputHold(ptyId)) {
           this.armDeliveryRecheck(ptyId)
+          this.botCliAlerts.holdDelivery(ptyId)
           return writeRefused('provider_refused_write')
         }
         return writeOrchestrationPointerWithSettlement({
