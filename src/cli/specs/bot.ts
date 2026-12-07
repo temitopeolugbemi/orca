@@ -50,30 +50,6 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
-    path: ['bot', 'cli', 'launch'],
-    summary: 'Start a CLI session for a bot (owner only)',
-    usage: 'orca bot cli launch --bot <id or name> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot'],
-    notes: [
-      'Requires a Claude bot whose setup is complete. Uses its existing account and permissions.',
-      "Prints the new session id. Launching does not switch the bot's Home; use `orca bot home switch`."
-    ]
-  },
-  {
-    path: ['bot', 'cli', 'status'],
-    summary: "Show a bot CLI session's status and alerts (owner only)",
-    usage: 'orca bot cli status --session <id> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'session'],
-    notes: ['Use the session id printed by `orca bot cli launch`.']
-  },
-  {
-    path: ['bot', 'home', 'switch'],
-    summary: "Set an existing CLI session as the bot's Home (owner only)",
-    usage: 'orca bot home switch --bot <id or name> --session <id> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'session'],
-    notes: ['The session must belong to this bot. New Home deliveries go to this CLI session.']
-  },
-  {
     path: ['bot', 'chats'],
     summary:
       "List a bot's chats: each one's id, title, last activity, and what it was last asked and said",

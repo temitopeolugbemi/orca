@@ -13,12 +13,6 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
-  'bot cli launch': { bot: '--bot <id or name>    Bot to start a CLI session for (required)' },
-  'bot cli status': { session: '--session <id>        Bot CLI session id (required)' },
-  'bot home switch': {
-    bot: '--bot <id or name>    Bot whose Home will change (required)',
-    session: '--session <id>        Existing CLI session of this bot (required)'
-  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'
