@@ -153,7 +153,7 @@ export async function launchBotCliSession(context: RpcContext, botId: string) {
       sessionId: cli.ptyId,
       preAllocatedHandle: cli.terminal,
       requireFreshPane: true,
-      presentation: 'background',
+      surfaceOwner: false,
       activate: false,
       focus: false,
       cwd: botHomeFolder(bot),

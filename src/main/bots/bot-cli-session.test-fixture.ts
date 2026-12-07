@@ -30,8 +30,13 @@ import type { Repo } from '../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { botCliSessionDaemonFixture } from './bot-cli-session-daemon.test-fixture'
 import { createRestartReconciler } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-reconcile'
+import { revealCreatedTerminal } from '../runtime/terminal/launch/terminal-create-reveal'
+import { resolveTerminalPresentation } from '../runtime/terminal/launch/terminal-presentation'
+import type { RuntimeNotifier } from '../runtime/client/events/runtime-notifier-contract'
 
-export async function botCliSessionFixture() {
+export async function botCliSessionFixture(
+  options: { reveal?: RuntimeNotifier['revealTerminalSession'] } = {}
+) {
   vi.stubEnv('NO_PROXY', undefined)
   vi.stubEnv('no_proxy', undefined)
   vi.stubEnv('CLAUDE_CODE_CUSTOM_OAUTH_URL', undefined)
@@ -99,6 +104,7 @@ export async function botCliSessionFixture() {
     configAtSpawn: string
     leaseAtSpawn: string | undefined
   }[] = []
+  const reveal = options.reveal
   vi.spyOn(runtime, 'createTerminal').mockImplementation(async (_worktree, options = {}) => {
     const plan = resolveAgentStartupPlanInputs({
       agent: options.startupAgent ?? 'codex',
@@ -181,7 +187,8 @@ export async function botCliSessionFixture() {
       envToDelete: scrubbed.envToDelete,
       cwd: options.cwd,
       background:
-        options.presentation === 'background' &&
+        options.presentation === undefined &&
+        options.surfaceOwner === false &&
         options.activate === false &&
         options.focus === false,
       configAtSpawn: await readFile(accountConfig, 'utf8'),
@@ -195,6 +202,21 @@ export async function botCliSessionFixture() {
       terminalHandle: options.preAllocatedHandle
     })
     runtime.markPtyLivenessLive(options.sessionId!)
+    await revealCreatedTerminal({
+      notifier: reveal ? { revealTerminalSession: reveal } : null,
+      workspace: { id: 'folder:w1', path: folder },
+      ptyId: options.sessionId!,
+      handle: options.preAllocatedHandle!,
+      cwd: options.cwd!,
+      launchOpts: options,
+      effectiveLaunchConfig: undefined,
+      launchToken: undefined,
+      adoptedStablePane: false,
+      presentation: resolveTerminalPresentation(options),
+      opts: options,
+      tabId: options.tabId!,
+      leafId: options.leafId!
+    })
     // This boundary substitutes a PTY process; launch arguments and persisted rows are real.
     return {
       ptyId: options.sessionId!,
