@@ -2,6 +2,7 @@ import {
   spawnCommitBindingOrigin,
   type PtySpawnCommitOrigin
 } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
+import type { AgentJournalTypedBy } from '../../../../shared/agent-session/journal/agent-journal-typed-by'
 import {
   isTerminalPointerReportOnly,
   isUntypedTerminalInput
@@ -45,6 +46,26 @@ function startedNewProcess(commit: TerminalSpawnCommit): boolean {
 
 /** Main's per-process facts about one PTY run, keyed by the incarnation they describe. */
 export class TerminalRunFactsRegister {
+  private readonly inputStamps = new Map<string, { typedBy: AgentJournalTypedBy }>()
+
+  stageInputStamp(ptyId: string, typedBy: AgentJournalTypedBy): () => void {
+    const previous = this.inputStamps.get(ptyId)
+    const stamp = { typedBy }
+    this.inputStamps.set(ptyId, stamp)
+    return () => {
+      if (this.inputStamps.get(ptyId) === stamp) {
+        if (previous) {
+          this.inputStamps.set(ptyId, previous)
+        } else {
+          this.inputStamps.delete(ptyId)
+        }
+      }
+    }
+  }
+
+  readInputStamp(ptyId: string): AgentJournalTypedBy | undefined {
+    return this.inputStamps.get(ptyId)?.typedBy
+  }
   private readonly runsByPtyId = new Map<string, TerminalRunRecord>()
   // Why apart from the run record: input must count on a PTY main adopted without a commit.
   private readonly lastInputAtByPtyId = new Map<string, number>()
@@ -98,6 +119,7 @@ export class TerminalRunFactsRegister {
     const sameProcess =
       origin === 'reattach' && (incarnationId === null || !previous?.incarnationId)
     if (!sameProcess) {
+      this.inputStamps.delete(commit.id)
       this.lastInputAtByPtyId.delete(commit.id)
       this.lastDrivingInputAtByPtyId.delete(commit.id)
       this.heldMailNoticeAtByPtyId.delete(commit.id)
@@ -221,6 +243,7 @@ export class TerminalRunFactsRegister {
   }
 
   delete(ptyId: string): void {
+    this.inputStamps.delete(ptyId)
     this.runsByPtyId.delete(ptyId)
     this.lastInputAtByPtyId.delete(ptyId)
     this.lastDrivingInputAtByPtyId.delete(ptyId)

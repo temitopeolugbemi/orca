@@ -19,6 +19,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { WorktreePtyHostFence } from '../../workspaces/removal/worktree-pty-host-fence'
 import { collectWorktreePtyIds } from './worktree-pty-collection'
+import { assertBotCliPtyMutation } from '../../../bots/bot-cli-session-input'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { withMainBoundLeaves } from '../surface/main-terminal-surfaces'
 import { mainHoldsTerminal } from '../surface/main-pane-verdict'
@@ -79,6 +80,9 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
         list,
         true
       )
+      for (const ptyId of targetPtyIds) {
+        assertBotCliPtyMutation(ptyId)
+      }
       // Main-bound terminals can survive inventory gaps; only certified exits count them stopped.
       const mainBound = new Set(
         [...targetPtyIds].filter(
@@ -201,6 +205,9 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
       options.list
     )
 
+    for (const ptyId of ptyIds) {
+      assertBotCliPtyMutation(ptyId)
+    }
     let stopped = 0
     for (const ptyId of ptyIds) {
       if (pastDeadline()) {

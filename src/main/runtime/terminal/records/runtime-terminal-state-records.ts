@@ -33,6 +33,7 @@ import {
   physicalWorkspaceOf
 } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { HostTerminalUsage } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
+import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
 
 type RuntimeTerminalTailState = {
   tailBuffer: TerminalLineRing
@@ -257,6 +258,7 @@ export type RuntimeHeadlessTerminal = {
 }
 
 export type RuntimeVisibleTerminalState = {
+  composerContext?: TerminalCursorContext
   lines: string[]
   tailRows?: RuntimeTerminalRowMetadata[]
   draft?: string

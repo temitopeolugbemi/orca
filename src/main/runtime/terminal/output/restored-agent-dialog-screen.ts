@@ -12,6 +12,7 @@ import {
   type AntigravityDeliveryScreenHold
 } from '../wait/antigravity-mail-screen-guard'
 import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
+import { botCliSessionForPty } from '../../../bots/bot-cli-session-input'
 
 export type TrustedTerminalScreen = {
   lines: readonly string[]
@@ -110,7 +111,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
   /** Coalesced, non-blocking provider frame capture when waiting delivery is held on a reattached pane. */
   protected requestDeliveryProviderScreen(ptyId: string, onLanded: () => void): void {
     if (
-      !this.isAntigravityMailGuardTarget(ptyId) ||
+      (!this.isAntigravityMailGuardTarget(ptyId) && !botCliSessionForPty(ptyId)) ||
       !this.providerSnapshotPreferredPtys.has(ptyId) ||
       this.readCurrentProviderVisibleState(ptyId) ||
       this.deliveryProviderCaptureInFlight.has(ptyId)

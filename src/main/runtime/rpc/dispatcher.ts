@@ -20,7 +20,7 @@ import { mapDispatcherError } from './responses/dispatcher-error-response'
 import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-streaming-feature-emitter'
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
-import { runWithActiveRpcCaller } from './callers/active-call'
+import { runWithActiveRpcContext } from './callers/active-call'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
@@ -161,10 +161,10 @@ export class RpcDispatcher {
       reply
     )
     try {
-      const result = await method.handler(
-        params,
+      const result = await runWithActiveRpcContext(
         rpcCallContext(this.runtime, request, options, this.pinnedCallerScope, caller, params),
-        emit
+        (context) => method.handler(params, context, emit),
+        request.orchestrationCompatibilityEvidence?.agentSessionId
       )
       recordRuntimeFeatureInteraction(
         this.runtime,
@@ -271,12 +271,12 @@ export class RpcDispatcher {
           ORCA_LAYOUT_OWNER_IS_MAIN && method.answersLayoutWrite !== true
             ? afterRequestWrites(async () => call())
             : call()
-        return runWithActiveRpcCaller(
-          context.caller,
-          () =>
+        return runWithActiveRpcContext(
+          context,
+          (activeContext) =>
             answer(() =>
               method.handler(effectiveParams, {
-                ...context,
+                ...activeContext,
                 authenticatedCallerFingerprint:
                   mutation?.identity.callerFingerprint ?? callerFingerprint,
                 recordMutationReceipt: mutation?.recordReceipt,
@@ -294,8 +294,7 @@ export class RpcDispatcher {
                 orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
               })
             ),
-          request.orchestrationCompatibilityEvidence?.agentSessionId,
-          context.deviceSelf?.clientInstanceId()
+          request.orchestrationCompatibilityEvidence?.agentSessionId
         )
       }
     )

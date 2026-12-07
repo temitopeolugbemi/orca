@@ -131,6 +131,7 @@ export type MailboxNotificationHarness = {
 export async function createRuntime(
   db: OrchestrationDb,
   options: {
+    store?: RuntimeStore
     connectionId?: string
     isWsl?: boolean
     /** A headless serve: no window, only the empty headless graph. */
@@ -148,7 +149,7 @@ export async function createRuntime(
 ): Promise<MailboxNotificationHarness> {
   const restartedStore: RuntimeStore | null = options.restartOf?.['store'] ?? null
   const runtime = new MailboxRuntime(
-    restartedStore ?? (ORCA_LAYOUT_OWNER_IS_MAIN ? mailboxLayoutStore() : null),
+    restartedStore ?? options.store ?? (ORCA_LAYOUT_OWNER_IS_MAIN ? mailboxLayoutStore() : null),
     undefined,
     {
       getAgentStatusSnapshot: options.getAgentStatusSnapshot,

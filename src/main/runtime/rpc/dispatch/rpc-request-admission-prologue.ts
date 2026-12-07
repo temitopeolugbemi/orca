@@ -41,6 +41,10 @@ import {
 } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
 import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
+import {
+  botCliWatchReadAllowed,
+  botCliTeammateCallRefused
+} from '../../../bots/bot-cli-session-rpc-access'
 
 const HOST_WINDOW_REFUSAL =
   "A teammate's pages and navigation stay on their own computer, never on the host's window."
@@ -68,7 +72,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     method?.permission,
     method?.share
   )
-  if (denial) {
+  if (denial && !botCliWatchReadAllowed(callerScope, rawRequest.method, rawRequest.params)) {
     if (callerScope.kind === 'bot-share') {
       reportAgentShareFailure({ stage: 'admission_refused', reason: 'method_not_found' })
     }
@@ -116,6 +120,19 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     }
     const admitted = { method, request, caller, params: parsedParams.value }
     if (callerScope.kind !== 'bot-share') {
+      return admitted
+    }
+    if (botCliTeammateCallRefused(callerScope, method.name, admitted.params)) {
+      return reject(
+        errorResponse(
+          request.id,
+          meta,
+          'forbidden',
+          'Bot CLI sessions are watch-only for teammates.'
+        )
+      )
+    }
+    if (botCliWatchReadAllowed(callerScope, method.name, admitted.params)) {
       return admitted
     }
     // Every teammate call, either tier: nothing it opens, focuses or drives lands on the host's window.

@@ -1,4 +1,5 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import { assertBotCliPtyMutation } from '../../../bots/bot-cli-session-input'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { isCurrentPtyExit, ptyOwnership, ptyIncarnationById } from '../provider/ownership-state'
 import {
@@ -68,6 +69,7 @@ export function killPtyFromRuntimeController(
   deps: PtyRuntimeControllerDeps,
   ptyId: string
 ): boolean {
+  assertBotCliPtyMutation(ptyId)
   const {
     runtime,
     store,
@@ -182,6 +184,7 @@ export async function stopAndWaitPtyFromRuntimeController(
   ptyId: string,
   opts?: { keepHistory?: boolean; deadlineMs?: number }
 ): Promise<boolean> {
+  assertBotCliPtyMutation(ptyId)
   // A final relay stop is owed until the relay proves it, so an unproven one still reads as closing.
   const relayOwesStop =
     !opts?.keepHistory && Boolean(getPtySshConnectionId(ptyId)) && isLegacyRelayBridgedPty(ptyId)

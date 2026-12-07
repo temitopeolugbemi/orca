@@ -11,6 +11,7 @@ import {
 import type { TerminalSubscriptionArgs } from './terminal-subscribe-types'
 import { registerTerminalSubscription } from './terminal-subscription-registration'
 import { recordMobileViewOpened } from '../../../../telemetry/mobile-client-telemetry'
+import { botCliPtyIsWatchOnly } from '../../../../bots/bot-cli-session-input'
 
 export const TERMINAL_SUBSCRIBE_METHODS = [
   defineStreamingMethod({
@@ -131,7 +132,16 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
               : runtime.getRendererTerminalSerializerGeneration(ptyId)
             : 0
         }
-        if (isMobile && params.capabilities?.mobileInputLeaseOnly === 1 && Boolean(clientId)) {
+        if (botCliPtyIsWatchOnly(ptyId)) {
+          args.params = { ...canonicalParams, client: undefined, viewport: undefined }
+          args.clientId = undefined
+          args.isMobile = false
+        }
+        if (
+          args.isMobile &&
+          params.capabilities?.mobileInputLeaseOnly === 1 &&
+          Boolean(args.clientId)
+        ) {
           await runTerminalLeaseSubscription(args)
           return
         }

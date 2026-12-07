@@ -34,13 +34,15 @@ export type TerminalWorkerApprovalsDeps = Omit<
   TerminalWorkerApprovalHoldsDeps,
   'readToolRecord' | 'now'
 > &
-  Partial<Pick<TerminalWorkerApprovalHoldsDeps, 'readToolRecord' | 'now'>> &
-  Pick<
+  Partial<Pick<TerminalWorkerApprovalHoldsDeps, 'readToolRecord' | 'now'>> & {
+    observeBotCliApproval?: (event: AgentHookEventPayload) => void
+  } & Pick<
     AntigravityTerminalApprovalHoldsDeps,
     'readAgentType' | 'isPaneWorking' | 'sendKey' | 'readRuledScreen'
   >
 
 export type RuntimeTerminalApprovalsHost = {
+  observeBotCliApproval?: (event: AgentHookEventPayload) => void
   workerTurnStopReportDeps: WorkerTurnStopReportDeps
   terminalWorkerResolution: Pick<
     TerminalWorkerTurnStopsDeps,
@@ -68,6 +70,7 @@ export function createRuntimeTerminalWorkerApprovals(
   host: RuntimeTerminalApprovalsHost
 ): TerminalWorkerApprovals {
   return new TerminalWorkerApprovals({
+    observeBotCliApproval: host.observeBotCliApproval,
     ...host.workerTurnStopReportDeps,
     resolveWorker: (paneKey) => {
       const resolved = resolveTerminalWorkerDispatch(host.terminalWorkerResolution, paneKey)
@@ -129,7 +132,7 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
   private readonly claude: TerminalWorkerApprovalHolds
   private readonly antigravity: AntigravityTerminalApprovalHolds
 
-  constructor(deps: TerminalWorkerApprovalsDeps) {
+  constructor(private readonly deps: TerminalWorkerApprovalsDeps) {
     this.claude = new TerminalWorkerApprovalHolds({
       ...deps,
       readToolRecord:
@@ -145,6 +148,7 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
   }
 
   observe(event: AgentHookEventPayload): void {
+    this.deps.observeBotCliApproval?.(event)
     this.claude.observe(event)
   }
 

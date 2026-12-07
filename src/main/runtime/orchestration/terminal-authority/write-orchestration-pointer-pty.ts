@@ -27,6 +27,10 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { mainPaneVerdict } from '../../terminal/surface/main-pane-verdict'
 import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tail-state'
+import { writeRefused } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import { runWithActiveRpcCaller } from '../../rpc/callers/active-call'
+import type { DeferredReservedTypesByMailbox } from '../mailbox/terminal-pointer/mailbox-pointer-state'
+import { botCliSessionForPty } from '../../../bots/bot-cli-session-input'
 
 export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness {
   protected abstract issueHandle(
@@ -34,23 +38,46 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     context?: TerminalIdentityReadContext
   ): string
 
-  protected armDeliveryRecheck(_ptyId: string): void {}
+  protected armDeliveryRecheck(_ptyId: string, _reserved?: DeferredReservedTypesByMailbox): void {}
 
   protected orchestrationPointerPty(): OrchestrationPointerPty {
     return {
-      writePty: (ptyId, data) =>
-        writeOrchestrationPointerWithSettlement({ ptyId, data, controller: this.ptyController }),
+      isAgentSettledForDelivery: (ptyId, reserved) => {
+        if (this.readBotCliInputHold(ptyId)) {
+          this.armDeliveryRecheck(ptyId, reserved)
+          this.requestDeliveryProviderScreen(ptyId, () => this.armDeliveryRecheck(ptyId, reserved))
+          return false
+        }
+        return this.checkDeliverySettledAndArmRecheck(ptyId, reserved)
+      },
+      writePty: (ptyId, data) => {
+        if (this.readBotCliInputHold(ptyId)) {
+          this.armDeliveryRecheck(ptyId)
+          return writeRefused('provider_refused_write')
+        }
+        return writeOrchestrationPointerWithSettlement({
+          ptyId,
+          data,
+          controller: this.ptyController
+        })
+      },
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
       preparePtyScreenBeforeEnter: (ptyId, options) =>
-        this.preparePtyScreenBeforeEnter(ptyId, options),
-      isPtyBlockedBeforeEnter: (ptyId) => this.isPtyBlockedForMailDelivery(ptyId),
+        botCliSessionForPty(ptyId)
+          ? this.catchUpTrustedScreen(ptyId)
+          : this.preparePtyScreenBeforeEnter(ptyId, options),
+      isPtyBlockedBeforeEnter: (ptyId) =>
+        this.readBotCliInputHold(ptyId) !== null || this.isPtyBlockedForMailDelivery(ptyId),
       verifyDeferredPointerInComposer: (ptyId, pointer) =>
         this.verifyDeferredMailPointerInComposer(ptyId, pointer),
-      canResumeDeferredEnter: (ptyId) => this.canResumeDeferredMailEnter(ptyId),
+      canResumeDeferredEnter: (ptyId) =>
+        this.readBotCliInputHold(ptyId) === null && this.canResumeDeferredMailEnter(ptyId),
       armDeliveryRecheck: (ptyId) => this.armDeliveryRecheck(ptyId),
-      armSubmitCheck: (handle, ptyId, pointer, isCurrent) =>
-        this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent),
+      armSubmitCheck: (handle, ptyId, pointer, isCurrent) => {
+        const check = this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent)
+        return check ? () => runWithActiveRpcCaller(undefined, check) : null
+      },
       reportHeldNotice: (terminal, messageIds) => {
         this.terminalRunFacts.noteHeldMailNotice(terminal.ptyId)
         void reportHeldMailNotice(

@@ -1,4 +1,5 @@
 import { RuntimePtyExitSurfaceReads } from './pty-exit-surface-reads'
+import { assertBotCliPaneMutation } from '../../../bots/bot-cli-session-input'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import {
   type TerminalExitCause,
@@ -76,6 +77,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
 
   /** The panes a close removes, read before it does: a tab's every leaf, or the one pane. */
   protected terminalCloseLeafIds(worktreeId: string, target: TerminalSurfaceCloseTarget): string[] {
+    assertBotCliPaneMutation(target.tabId, target.kind === 'pane' ? target.leafId : undefined)
     if (target.kind === 'pane') {
       return [target.leafId]
     }

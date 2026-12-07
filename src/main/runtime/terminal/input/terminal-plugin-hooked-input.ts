@@ -23,6 +23,7 @@ type TerminalSendAction = { text?: string; enter?: boolean; interrupt?: boolean 
  *  `agent.prompt.before`), in order per terminal; with no plugin listing one, a write adds no
  *  await. */
 export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRuntimeWithControllerKnowsPtyIsLive {
+  abstract assertBotCliInput(ptyId: string): void
   protected readonly pluginHookOrder = new TerminalPluginHookOrder()
 
   async sendTerminal(
@@ -30,6 +31,10 @@ export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRunti
     action: TerminalSendAction,
     options: RuntimeTerminalWriteOptions
   ): Promise<RuntimeTerminalSend> {
+    const ptyId = this.resolveLeafForHandle(handle)?.ptyId
+    if (ptyId) {
+      this.assertBotCliInput(ptyId)
+    }
     const hooked = terminalSendHookApplies(action, options)
     return this.pluginHookOrder.run(
       handle,

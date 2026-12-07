@@ -1,11 +1,13 @@
-import { OrcaRuntimeWithTitlelessPaneAgentIdentity } from '../wait/titleless-pane-agent-identity'
+import { OrcaRuntimeWithBotCliInput } from './bot-cli-input'
+import { botCliSessionForPty } from '../../../bots/bot-cli-session-input'
+import { confirmBotCliMailNotice } from './bot-cli-mail-submit'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import {
   AGENT_PROMPT_SUBMIT,
-  isHeldAgentPromptDraft,
-  openCodeCollapsesPaste
+  isHeldAgentPromptDraft
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
+import { armsOpenCodePasteRetry, type HeldAgentPrompt } from './held-agent-prompt'
 import {
   isAgentPromptStalledError,
   verifyAgentPromptSubmission
@@ -26,28 +28,7 @@ const DSH_LAUNCHPAD_SUBMIT_EXTENSION_MS = 4 * 60_000
 /** Once past the normal submit budget, sample activity at 2 s cadence instead of 50 ms so main-thread tail reads stay bounded. */
 const DSH_LAUNCHPAD_EXTENDED_POLL_MS = 2_000
 
-type HeldAgentPrompt = {
-  baseline: AgentPromptActivity
-  readActivity: () => AgentPromptActivity
-  /** Synchronous writability recheck run after the last await, immediately before retry Enter. */
-  assertWritable?: () => void
-  prompt: string | undefined
-  heldBudgetMs: number
-}
-
-/** Whether an OpenCode send keeps retrying past its resolution: OpenCode inserts a paste it
- *  collapses into `[Pasted ~N lines]` asynchronously, so an Enter that beats it leaves the prompt
- *  unsent (#45760). */
-function armsOpenCodePasteRetry(held: HeldAgentPrompt): boolean {
-  return (
-    // Why: a busy OpenCode steers or queues the send with no new turn edge to end the wait on.
-    held.baseline.status !== 'working' &&
-    held.prompt !== undefined &&
-    openCodeCollapsesPaste(held.prompt)
-  )
-}
-
-export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntimeWithTitlelessPaneAgentIdentity {
+export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntimeWithBotCliInput {
   /** The extra Enters a send waits for; OpenCode's paste retry runs on after the send instead. */
   protected resubmitHeldAgentPromptForSend(
     ptyId: string,
@@ -100,9 +81,27 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       if (this.isPtyStopRequested(ptyId)) {
         throw new Error('terminal_not_writable')
       }
-      if (this.isPtyBlockedForMailDelivery(ptyId)) {
+      if (this.readBotCliInputHold(ptyId) || this.isPtyBlockedForMailDelivery(ptyId)) {
         throw new Error('agent_prompt_blocked')
       }
+    }
+    if (botCliSessionForPty(ptyId)) {
+      return () =>
+        confirmBotCliMailNotice({
+          signal: this.getPtyLifecycleSignal(ptyId),
+          waitUntilIdle: () => this.waitForBotCliInput(ptyId, isCurrent),
+          prepareScreen: () => this.catchUpTrustedScreen(ptyId),
+          canWrite: () => {
+            if (this.readBotCliInputHold(ptyId) || this.isPtyBlockedForMailDelivery(ptyId)) {
+              return false
+            }
+            assertMailNoticeWritable()
+            return true
+          },
+          readNotice: () => this.verifyDeferredMailPointerInComposer(ptyId, notice),
+          writeEnter: () =>
+            this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, 'orchestration') === true
+        })
     }
     const held: HeldAgentPrompt = {
       baseline,

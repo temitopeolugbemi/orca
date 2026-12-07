@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { assertBotCliPtyMutation } from '../../../bots/bot-cli-session-input'
 import { OrcaRuntimeWithTerminalSleepSnapshot } from './worktree-terminal-sleep-snapshot'
 import { setsEqual } from '../identity/runtime-worktree-binding-index'
 import {
@@ -39,6 +40,9 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
     postStopFailure?: string
     remainingLivePtyIds?: string[]
   }> {
+    for (const ptyId of expectedPtyIds) {
+      assertBotCliPtyMutation(ptyId)
+    }
     // Why: exact stop hibernates one known pane; worktree sleep discovers its complete host-owned set separately.
     const graphEpoch = this.captureReadyGraphEpoch()
     const worktree = await this.resolveWorkspaceSelector(worktreeSelector)

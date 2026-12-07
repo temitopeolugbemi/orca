@@ -3,6 +3,7 @@
  *  agent's dialog is drawn only once its hooks return, so its record never reads the screen: it is
  *  reported on its own, answered through its hook, and closed from the helper's own transcript. */
 import { createHash } from 'node:crypto'
+import { assertBotCliApprovalAnswer } from '../../../../bots/bot-cli-session-input'
 import type {
   ClaudePermissionHold,
   ClaudePermissionHoldEnd,
@@ -217,6 +218,7 @@ export class TerminalWorkerApprovalHolds
       message: `This prompt is no longer open: ${input.approvalId} was answered, or left the worker's screen.`
     }
     const hold = this.byApprovalId.get(input.approvalId)
+    assertBotCliApprovalAnswer(hold?.paneKey)
     if (!hold || hold.dispatch.id !== input.dispatchId || !this.stillBound(hold)) {
       return notOpen
     }

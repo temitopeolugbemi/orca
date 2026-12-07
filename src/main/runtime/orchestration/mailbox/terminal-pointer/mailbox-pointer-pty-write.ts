@@ -1,4 +1,5 @@
 import type { RuntimePtyController } from '../../../terminal/lifecycle/runtime-pty-controller-contract'
+import { runWithActiveRpcCaller } from '../../../rpc/callers/active-call'
 import {
   writeRefused,
   writeUnverifiable,
@@ -21,7 +22,9 @@ export function writeOrchestrationPointerWithSettlement(
   }
   try {
     // Pointer input tells the agent to read its mail.
-    return settledWrite.call(args.controller, args.ptyId, args.data, 'orchestration')
+    return runWithActiveRpcCaller(undefined, () =>
+      settledWrite.call(args.controller, args.ptyId, args.data, 'orchestration')
+    )
   } catch {
     // A partial write that then threw cannot prove the transport took nothing.
     return writeUnverifiable('provider_threw_after_handoff', true)

@@ -80,6 +80,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   }
   /** Terminal workers' waiting permission prompts, answerable by their coordinator. */
   readonly terminalWorkerApprovals = createRuntimeTerminalWorkerApprovals({
+    observeBotCliApproval: (event) => this.botCliApprovals.observe(event),
     workerTurnStopReportDeps: this.workerTurnStopReportDeps,
     terminalWorkerResolution: this.terminalWorkerResolution,
     getPtyRecordForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey),

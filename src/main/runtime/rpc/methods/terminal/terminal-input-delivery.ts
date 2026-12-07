@@ -15,6 +15,7 @@ import {
   isTerminalInputTooLargeWithYield
 } from '../../../../../shared/terminal/input/terminal-input'
 import type { TerminalViewportClient } from './terminal-stream-types'
+import { BotCliInputRefusedError } from '../../../../bots/bot-cli-session-input'
 
 export function terminalInputSourceForClient(
   client: TerminalViewportClient | undefined,
@@ -115,6 +116,9 @@ export function resolveMobileFloorClientId(
 export type TerminalStreamInputOutcome = 'delivered' | 'rejected' | 'failed' | 'paused'
 
 function isTerminalStreamInputRejection(error: unknown): boolean {
+  if (error instanceof BotCliInputRefusedError) {
+    return true
+  }
   const message = error instanceof Error ? error.message : String(error)
   return message.includes('terminal_not_writable') || message.includes('terminal_handle_stale')
 }

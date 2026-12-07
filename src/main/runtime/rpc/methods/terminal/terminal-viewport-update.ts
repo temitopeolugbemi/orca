@@ -1,5 +1,6 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { TerminalViewportClient } from './terminal-stream-types'
+import { botCliPtyIsWatchOnly } from '../../../../bots/bot-cli-session-input'
 
 export async function updateViewportForClient(
   runtime: OrcaRuntimeService,
@@ -12,6 +13,9 @@ export async function updateViewportForClient(
   registration: 'register' | 'refresh' = 'register',
   claim = false
 ): Promise<{ updated: boolean; applied: boolean }> {
+  if (botCliPtyIsWatchOnly(ptyId)) {
+    return { updated: false, applied: false }
+  }
   const type = client.type ?? defaultType
   if (type === 'mobile') {
     return runtime.updateMobileViewport(ptyId, client.id, viewport)

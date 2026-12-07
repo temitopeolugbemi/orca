@@ -8,6 +8,7 @@ import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-
 import { sleptNothing } from './worktree-terminal-sleep-result'
 import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
 import { withoutCwdGuesses } from './worktree-pty-collection'
+import { assertBotCliPtyMutation } from '../../../bots/bot-cli-session-input'
 // Renderer waits 15s; release the spawn fence and return verified failure before its deadline.
 const WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS = 12_000
 
@@ -87,6 +88,9 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
         throw new Error('terminal_liveness_unavailable')
       }
       const livePtyIds = liveHere(refreshedPtyLiveness)
+      for (const ptyId of livePtyIds) {
+        assertBotCliPtyMutation(ptyId)
+      }
       // Why under the lock: any other live terminal here is a user's, and no spawn can slip in now.
       if (soleLivePtyId && [...livePtyIds].some((ptyId) => ptyId !== soleLivePtyId)) {
         return sleptNothing(livePtyIds)

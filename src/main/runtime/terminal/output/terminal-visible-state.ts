@@ -19,9 +19,10 @@ import {
 import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
 import type { RuledScreen } from '../wait/screen-input-veto'
 import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear'
-import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { parseVisibleSnapshot } from './provider-composer-snapshot'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
+import { botCliSessionForPty } from '../../../bots/bot-cli-session-input'
 
 export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeWithCaptureProviderTerminalBuffer {
   protected async visibleSnapshotPreview(ptyId: string, preview: string): Promise<string> {
@@ -161,7 +162,11 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
         return liveState
       }
     }
-    const projection = snapshot.visibleProjection ?? (await this.parseVisibleSnapshot(snapshot))
+    const parsed =
+      !snapshot.visibleProjection || botCliSessionForPty(ptyId)
+        ? await parseVisibleSnapshot(snapshot)
+        : null
+    const projection = snapshot.visibleProjection ?? parsed!
     if (
       this.getPtyLifecycleGeneration(ptyId) !== generation ||
       this.getPtyOutputSequence(ptyId) > snapshot.seq
@@ -170,6 +175,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     }
     const visibleState: RuntimeVisibleTerminalState = {
       ...projection,
+      ...(parsed?.composerContext ? { composerContext: parsed.composerContext } : {}),
       isAlternateScreen: snapshot.alternateScreen ?? false,
       sequence: snapshot.seq,
       generation
@@ -289,27 +295,6 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     return state
   }
 
-  protected async parseVisibleSnapshot(snapshot: {
-    data: string
-    cols: number
-    rows: number
-  }): Promise<RuntimeTerminalProjection> {
-    if (snapshot.data.length === 0) {
-      return { lines: [] }
-    }
-    const emulator = new HeadlessEmulator({
-      cols: snapshot.cols,
-      rows: snapshot.rows,
-      scrollback: 0
-    })
-    try {
-      await emulator.write(`\x1b[2J\x1b[3J\x1b[H${snapshot.data}`)
-      return projectTerminalVisibleLines(emulator)
-    } finally {
-      emulator.dispose()
-    }
-  }
-
   protected async readRendererVisibleSnapshotLines(
     ptyId: string
   ): Promise<RuntimeTerminalProjection> {
@@ -330,7 +315,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
       if (!snapshot || snapshot.data.length === 0) {
         return { lines: [] }
       }
-      return await this.parseVisibleSnapshot(snapshot)
+      return await parseVisibleSnapshot(snapshot)
     } catch {
       return { lines: [] }
     }

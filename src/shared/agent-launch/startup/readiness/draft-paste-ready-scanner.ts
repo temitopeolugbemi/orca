@@ -30,7 +30,7 @@ const ZCODE_COMPOSER_BOX_CORNER = '╭'
 const ZCODE_INLINE_FRAME_START = `${SYNCHRONIZED_OUTPUT_START_SEQUENCE}\x1b[2J`
 // Why: Claude Code's prompt-input mode indicator is `figures.pointer` + NBSP; its startup menus
 // (trust, theme) draw the same pointer followed by a cursor move, so the NBSP means the composer.
-const CLAUDE_COMPOSER_PROMPT = '❯\u00a0'
+export const CLAUDE_COMPOSER_PROMPT = '❯\u00a0'
 // Why: Claude 2.1.310 turns on palette-change reports with bracketed paste and drops both on exit.
 // zsh/bash never send it, so their p10k/starship `❯` prompt cannot arm the marker; fish 4+ holds it
 // only while idle at its prompt, where a `❯` + NBSP glyph is unlikely.

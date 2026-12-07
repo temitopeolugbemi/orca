@@ -7,6 +7,9 @@ import { initializeMultiplexStream } from './terminal-multiplex-stream-initializ
 import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
 import { activateMultiplexStream } from './terminal-multiplex-live-stream'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
+import { botCliPtyIsWatchOnly } from '../../../../bots/bot-cli-session-input'
+import { botCliWatchReadAllowed } from '../../../../bots/bot-cli-session-rpc-access'
+import { getActiveRpcScope } from '../../callers/active-call'
 
 export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnection): void {
   state.handleSubscribeFrame = async (payload) => {
@@ -15,8 +18,20 @@ export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnectio
     if (!parsed.success) {
       return
     }
+    const scope = getActiveRpcScope()
+    if (
+      scope?.kind === 'bot-share' &&
+      !scope.workspaceTier &&
+      !botCliWatchReadAllowed(scope, 'terminal.subscribe', parsed.data)
+    ) {
+      state.sendStreamError(
+        parsed.data.streamId,
+        'This terminal is not available to this teammate.'
+      )
+      return
+    }
     const canonicalClient = canonicalMobileViewportClient(parsed.data.client, state.pairedDeviceId)
-    const request =
+    let request =
       canonicalClient === parsed.data.client
         ? parsed.data
         : { ...parsed.data, client: canonicalClient }
@@ -25,6 +40,9 @@ export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnectio
       typeof resolution === 'string' || resolution === null ? resolution : await resolution
     if (!ptyId) {
       return
+    }
+    if (botCliPtyIsWatchOnly(ptyId)) {
+      request = { ...request, client: undefined, viewport: undefined }
     }
     const incarnationId = state.runtime.getPtyExecutionHostMetadata(ptyId).incarnationId
     let stream: TerminalMultiplexStream | null = null

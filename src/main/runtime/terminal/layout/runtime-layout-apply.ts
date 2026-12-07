@@ -12,6 +12,7 @@ import { renameTabCommandsOf } from '../../../../shared/workspace-layout/workspa
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
 import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { assertBotCliPaneMutation } from '../../../bots/bot-cli-session-input'
 
 /** Route tab commands to their holding partitions; group trees and browser records use the workspace partition. */
 export type WindowLayoutCommand =
@@ -45,6 +46,28 @@ export async function applyWindowLayoutCommand(
   /** Layout-owner build: main's live facts in, the command's effects out (never in the reply). */
   run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
+  if (command.type === 'closeTabs') {
+    for (const tabId of command.tabIds) {
+      assertBotCliPaneMutation(tabId)
+    }
+  } else if (
+    'tabId' in command &&
+    command.tabId &&
+    [
+      'closePane',
+      'restartPane',
+      'sleep',
+      'wake',
+      'replaceTabContent',
+      'splitPane',
+      'movePaneToNewTab'
+    ].includes(command.type)
+  ) {
+    assertBotCliPaneMutation(
+      command.tabId,
+      'leafId' in command ? (command.leafId ?? undefined) : undefined
+    )
+  }
   if (command.type === 'renameTabs') {
     return renameTabs(store, hostIdsFor, command)
   }
@@ -83,6 +106,7 @@ export async function applyWindowLayoutCommand(
     // Window closes already confirmed/stopped terminals: force removal without killing shared PTYs. Honor pinned-tab refusals from CLI/new phones.
     // Read intent before close removes the record.
     const terminalTabId = terminalIdOf(store, hostIds[0], command.workspace, command.tabIds[0])
+    assertBotCliPaneMutation(terminalTabId)
     const reply = await store.applyLayoutCommand(
       { ...command, force: command.refusePinned ? command.force === true : true },
       holders,

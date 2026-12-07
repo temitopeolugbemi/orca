@@ -14,6 +14,7 @@ import {
   type XtermConptyOptions
 } from '../../../../shared/terminal/pty/native-process/xterm-conpty-options'
 import { getRegisteredSshState } from '../../../ssh/targets/ssh-target-registry'
+import { runWithActiveRpcCaller } from '../../rpc/callers/active-call'
 
 export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer {
   /** SSH and paired-runtime panes run on their host's PTY, so the ConPTY model follows that machine. */
@@ -68,7 +69,9 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
             return
           }
           // Query replies reach the current PTY reader while automatic startup commands wait for readiness.
-          this.ptyController?.write(ptyId, reply, 'query-reply')
+          runWithActiveRpcCaller(undefined, () =>
+            this.ptyController?.write(ptyId, reply, 'query-reply')
+          )
         }
       }
     })

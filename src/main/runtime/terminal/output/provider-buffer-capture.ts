@@ -26,6 +26,7 @@ import {
 } from '../../../daemon/emulation/terminal-screen-projection'
 import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
 import { isNativeWindowsConptyPty } from './terminal-model-query-authority'
+import { parseVisibleSnapshot } from './provider-composer-snapshot'
 
 export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaRuntimeWithSerializeTerminalBufferFromAvailableState {
   protected abstract readVisibleTerminalState(
@@ -37,11 +38,6 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
   protected abstract readWholeScreenModel(
     ptyId: string | null | undefined
   ): RuntimeHeadlessTerminal | null
-  protected abstract parseVisibleSnapshot(snapshot: {
-    data: string
-    cols: number
-    rows: number
-  }): Promise<RuntimeTerminalProjection>
 
   protected async captureProviderTerminalBuffer(
     ptyId: string,
@@ -256,7 +252,7 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
       return { lines: [] }
     }
     if (snapshotOptions.visibleScreenOnly) {
-      const projection = snapshot.visibleProjection ?? (await this.parseVisibleSnapshot(snapshot))
+      const projection = snapshot.visibleProjection ?? (await parseVisibleSnapshot(snapshot))
       // Live bytes ordered after the provider frame make that frame stale.
       return this.ptyLifecycleGenerationById.get(ptyId) === generation &&
         this.getPtyOutputSequence(ptyId) <= snapshot.seq
