@@ -52,15 +52,21 @@ const prompt = () =>
     prompt_id: '11111111-1111-4111-8111-111111111111',
     prompt: 'Read Orca mail'
   })
-/** The CLI journal's file lock runs on the fixture's fake timers: advance them until the work ends. */
+// Captured before the fixture installs fake timers, so it waits in real time.
+const realSetTimeout = globalThis.setTimeout
+
+/** The CLI journal's file lock runs on the fixture's fake timers while its SQL reader opens on a
+ *  worker in real time: advance fake time at most five times faster than real time, so the reader's
+ *  fake-timer open deadline can't pass before the worker could answer. */
 async function settled<T>(work: Promise<T>): Promise<T> {
   let done = false
   const tracked = work.finally(() => {
     done = true
   })
   tracked.catch(() => undefined)
-  for (let step = 0; step < 240 && !done; step++) {
-    await vi.advanceTimersByTimeAsync(250)
+  for (let step = 0; step < 1_200 && !done; step++) {
+    await vi.advanceTimersByTimeAsync(50)
+    await new Promise((resolve) => realSetTimeout(resolve, 10))
   }
   return tracked
 }
