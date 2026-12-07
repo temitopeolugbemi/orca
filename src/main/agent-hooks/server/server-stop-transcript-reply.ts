@@ -14,6 +14,7 @@ import {
 } from './server-stop-transcript-reads'
 import { AgentHookServerStatusRetries } from './server-status-retries'
 import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './server-types'
+import { rememberAppliedHookTurn } from './server-applied-hook-turn'
 
 /** One Stop's pending transcript reads. Each retries on its own timer and publishes its find at
  *  once; any later hook that changes the row ends them all. */
@@ -66,6 +67,9 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
     const enriched = this.applyObservedLocalHook(event, normalized.onAccepted)
     if (!enriched) {
       return undefined
+    }
+    if (enriched !== rowBefore) {
+      rememberAppliedHookTurn(event, enriched)
     }
     // A refused hook must not retry onto, or end the read of, the row it lost to.
     if (enriched !== rowBefore && !normalized.stopTranscriptPath) {

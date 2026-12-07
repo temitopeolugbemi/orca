@@ -119,8 +119,9 @@ export function recordBotCliTurn(
 }
 
 export async function botCliJournalReads(host: Host, record: AgentSessionRecord) {
-  const slot = slotFor(host, record)
-  if (!slot.turn) {
+  // Only a recorded prompt boundary opens the journal; a read before one must not.
+  const slot = hosts.get(host.deps)?.get(record.sessionId)
+  if (!slot?.turn) {
     throw new Error('CLI turn has no live prompt boundary')
   }
   const reads = await afterCliWrites(slot, async () => (await slot.journal).reads)

@@ -4,6 +4,7 @@ import type { AgentHookEventPayload } from '../../shared/agent-hook-listener/lis
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botCliSessionForPane, botCliSessionForPty } from './bot-cli-session-input'
 import { recordBotCliTurn } from './bot-cli-turn-journal'
+import { appliedHookTurn } from '../agent-hooks/server/server-applied-hook-turn'
 
 type Input = { id: string; body: AgentJournalMessageItem; writers: number; current: () => boolean }
 const pending = new Map<string, Map<string, Input>>()
@@ -67,7 +68,7 @@ export function observeBotCliTurn(event: AgentHookEventPayload): void {
     forgetBotCliTurnInput(record.cli.ptyId)
     return
   }
-  const boundary = event.hostTurn
+  const boundary = appliedHookTurn(event) ?? event.hostTurn
   if (
     event.hookEventName !== 'UserPromptSubmit' ||
     !boundary ||
@@ -96,7 +97,8 @@ export function observeBotCliTurn(event: AgentHookEventPayload): void {
             kind: 'message' as const,
             role: 'user' as const,
             blocks: [{ type: 'text' as const, text }],
-            ...(staged.length ? { typedBy: { by: 'agent' as const } } : {})
+            // Owner window typing is always stamped; a prompt no Orca path stamped acts for no one.
+            typedBy: { by: 'agent' as const }
           }
         }
       ]

@@ -10,7 +10,7 @@ import * as daemon from './bot-cli-session-tools'
 import { claudeInputScreen } from './bot-cli-input-screen.test-fixture'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 
-export async function botCliMailboxFixture() {
+export async function botCliMailboxFixture(options: { initialPrompt?: boolean } = {}) {
   const fixture = await botHomeFixture()
   await fixture.liveLease()
   await fixture.home('cli')
@@ -43,7 +43,9 @@ export async function botCliMailboxFixture() {
       payload: { agentType: 'claude', state: 'working', prompt: 'Read Orca mail' }
     })
   }
-  prompt()
+  if (options.initialPrompt !== false) {
+    prompt()
+  }
   return {
     ...fixture,
     client,

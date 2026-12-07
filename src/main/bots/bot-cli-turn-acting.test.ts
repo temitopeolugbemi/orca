@@ -196,9 +196,9 @@ it('leaves chat agent-stamp attribution unchanged', () => {
   expect(turnActsForOwner(acting)).toBe(true)
 })
 
-it('keeps the agreed owner default for an unstamped CLI prompt', async () => {
+it('makes an unstamped CLI prompt act for no one', async () => {
   prompt()
-  expect(turnActsForOwner(await turn())).toBe(true)
+  expect(turnActsForOwner(await turn())).toBe(false)
 })
 
 it('rolls back a refused agent stamp before owner window input starts the turn', async () => {
