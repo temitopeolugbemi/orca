@@ -15,6 +15,7 @@ vi.mock('../bots/bot-session-tabs', () => ({
 }))
 vi.mock('../bots/bot-chat-session', () => ({
   requireStructuredHost: async () => ({
+    deps: { store: { getRecord: () => undefined } },
     journalReads: async () => ({
       operationWindow: async () => {
         await journal.reading.held

@@ -37,6 +37,7 @@ import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-h
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { withBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { saveBotHome, type BotHomeSession } from './bot-home-store'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -302,6 +303,9 @@ export class BotController {
       return next
     })
   }
+
+  setHomeSession = (botId: string, home: BotHomeSession): Promise<Bot> =>
+    this.serialize(() => saveBotHome(this.deps, botId, home))
 
   /** Its owner's first turn in its Chat is handled, so first-run rules end; a no-op for a bot not in them. */
   endFirstRun(botId: string): Promise<void> {

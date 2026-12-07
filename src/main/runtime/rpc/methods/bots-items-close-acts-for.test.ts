@@ -11,6 +11,7 @@ import { closingChatActsFor } from './bots-items-close-acts-for'
 import { readBotTurnStart } from './orchestration/messaging/bot-turn-origin'
 
 const host = {
+  deps: { store: { getRecord: () => undefined } },
   open: new Set<string>(),
   firsts: new Map<string, AgentJournalRenderItem>(),
   newest: new Array<AgentJournalRenderItem>(),

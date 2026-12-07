@@ -1,5 +1,7 @@
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import { ptyToolGrantKey } from '../../daemon/protocol/daemon-pty-tool-grant'
+import type { BotCliToolCaller } from '../../../shared/bots/bot-cli-mailbox-tool'
+import type { RelayGrant } from './bot-tool-relay-grants'
 
 /** A launch's front: its loopback origin and the daemon start holding it. */
 export type ToolRelayFront = { origin: string; daemonInstance: string }
@@ -20,6 +22,33 @@ export type AdoptedRelay = {
   caller?: { owner: string; token: string }
 }
 export type AdoptedRelays = { relays: Map<string, AdoptedRelay>; holders: Map<string, number> }
+
+export function ptyToolCallerOf(
+  token: string,
+  grant: RelayGrant | undefined,
+  adopted: ReadonlyMap<DaemonClient, AdoptedRelays>
+): BotCliToolCaller | null {
+  if (!grant?.folders.bot) {
+    return null
+  }
+  let caller: BotCliToolCaller | null = null
+  for (const [client, held] of adopted) {
+    for (const [key, relay] of held.relays) {
+      if (
+        !key.startsWith('pty:') ||
+        !relay.grants.some((entry) => entry.token === token && entry.owner === grant.owner)
+      ) {
+        continue
+      }
+      const daemonInstance = client.getDaemonIdentity()?.launchNonce
+      if (caller || !daemonInstance) {
+        return null
+      }
+      caller = { botId: grant.owner, sessionId: relay.chatKey, grantKey: key, daemonInstance }
+    }
+  }
+  return caller
+}
 
 /** One fewer relay holds the token; true when none does any more. */
 export function release(adopted: AdoptedRelays, token: string): boolean {

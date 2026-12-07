@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { recordBotCliMailRead } from '../../../../../bots/bot-cli-turn-mail'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { MailTaker } from '../../../../orchestration/db/messages/mail-taker'
@@ -94,6 +95,15 @@ export class CheckMailReconciliation {
     finalize: (messages: MessageRow[]) => T
     commit?: (take: () => T) => T
   }): Promise<T> {
+    const recorded = recordBotCliMailRead(
+      this.taker.kind === 'session' ? this.taker.sessionId : undefined,
+      args.selected,
+      this.db,
+      () => this.runtime.orchestrationSenderNames.snapshotReader()
+    )
+    if (recorded) {
+      await recorded
+    }
     await this.within(() => Promise.resolve())
     this.assertCurrent(args.revalidate)
     const ids = args.selected.map((message) => message.id)

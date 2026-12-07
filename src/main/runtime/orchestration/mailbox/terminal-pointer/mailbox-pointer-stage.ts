@@ -93,15 +93,21 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   }
   // The watermark must not outlive its DB reservation or concurrent delivery stays parked.
   args.state.setWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)
-  const pointer = formatMessagePointer(
-    args.messages.length,
-    args.mailboxHandle,
-    args.deps.getCliCommand(expectedTarget.terminal.handle),
-    args.heldDeliveryId,
-    expectedTarget.terminal.handle
-  )
+  const pointer =
+    args.deps.formatPointer?.(ptyId, flight.stagedMessageIds) ??
+    formatMessagePointer(
+      args.messages.length,
+      args.mailboxHandle,
+      args.deps.getCliCommand(expectedTarget.terminal.handle),
+      args.heldDeliveryId,
+      expectedTarget.terminal.handle
+    )
+  let rollbackStamp: (() => void) | undefined
   // Only `refused` proves no bytes left, so only `refused` may release the reservation.
   const settlePointerWrite = (settlement: WriteSettlement): void => {
+    if (settlement.outcome === 'refused') {
+      rollbackStamp?.()
+    }
     if (settlement.outcome === 'unverifiable') {
       preserveAmbiguousWrite()
       return
@@ -124,6 +130,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     args.settle(ptyId, flight)
   }
   try {
+    rollbackStamp = args.deps.stageDelivery?.(ptyId, flight.stagedMessageIds)
     const writeResult = args.deps.writePty(ptyId, pointer)
     if (isSettledWrite(writeResult)) {
       settlePointerWrite(writeResult)

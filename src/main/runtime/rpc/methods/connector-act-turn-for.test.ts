@@ -18,6 +18,7 @@ vi.mock('../../../bots/bot-session-tabs', () => ({
 // The chat's journal as Orca stored it; whom the turn acts for is read from it by the real reader.
 vi.mock('../../../bots/bot-chat-session', () => ({
   requireStructuredHost: async () => ({
+    deps: { store: { getRecord: () => undefined } },
     journalReads: async () => ({
       operationWindow: async () => ({
         complete: true,

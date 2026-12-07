@@ -15,8 +15,20 @@ import {
   type Delivery,
   type ReplyTarget
 } from './external-conversation-types'
+import type { ConnectorMessage } from './external-conversation-types'
 
 export type ConversationBots = {
+  deliverHome?: (
+    botId: string,
+    key: ConversationKey,
+    message: ConnectorMessage & {
+      deliveryId: string
+      signal: AbortSignal
+      images?: readonly string[]
+    },
+    chat: (sessionId: string, current: () => void, committed: () => void) => Promise<Delivery>,
+    cliAdmitted: (sessionId: string) => void
+  ) => Promise<Delivery>
   /** Why the bot takes no conversation now; null when it does. */
   refusal(botId: string): 'bot_not_found' | 'bot_paused' | null
   /** A new chat for a thread, made for whom the delivery that opens it is from; or the bot's

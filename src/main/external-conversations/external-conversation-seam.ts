@@ -311,14 +311,14 @@ export class ExternalConversationSeam {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
     const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal)
-    const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, {
+    const delivered = await this.chatDeliveries.deliverHome(host, key, chat, {
       ...message,
       signal,
       ...(images.length > 0 ? { images } : {})
     })
     // Its outbox row may have committed even when the send was then rejected: watch from now on.
     if (message.reply) {
-      this.deps.replyAdmitted?.(chat.sessionId)
+      this.deps.replyAdmitted?.(findLink(this.deps.store, key)?.link.sessionId ?? chat.sessionId)
     }
     // A new conversation's link is written only once its chat took the message, after admission.
     if (delivered.outcome !== 'refused') {

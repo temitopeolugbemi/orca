@@ -5,7 +5,11 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
-import { botMailSession, botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
+import {
+  admitBotMail,
+  botMailSession,
+  botMailSessionStillCurrent
+} from '../../../bots/bot-mail-chat'
 import { ownerCommentAttachmentBody } from '../../../bots/bot-item-comment-attachment-body'
 import { takeAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -29,6 +33,9 @@ import {
 } from '../../../bots/bot-items-mail-text'
 import type { BotItemMail } from '../../../bots/bot-items-schema'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { botHomeMailbox } from '../../../bots/bot-home-mailbox'
+import { rememberBotHomeMail } from '../../../bots/bot-home-mail-routing'
+import { botSessionRecord } from '../../../bots/bot-session-record'
 
 /** A message id from the first item event it carries. */
 export function botItemMailId(eventId: number): string {
@@ -143,6 +150,7 @@ export async function sendBotItemMail(
   const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)
   let sessionId = await botMailSession(runtime, bot, owed.chatId)
   if (!selfEcho) {
+    let claimedUploads = false
     const expired = new Set<string>()
     const comment = owed.changes.find(
       ({ event }) => ownerCommentAttachmentBody(event) !== null
@@ -156,6 +164,7 @@ export async function sendBotItemMail(
       }
       const uploadIds = agentSessionAttachmentReferences(store.rootDir, attachment)
       if (uploadIds.size > 0) {
+        claimedUploads = true
         // Never opens a store: a drain only runs on one already open.
         const items = runtime.botItems.openedStore()
         // The outbox keeps the uploads until the actual recipient claims them.
@@ -202,20 +211,36 @@ export async function sendBotItemMail(
       // checks it is that chat (conversation-ask-answer.ts).
       ...(asker ? { askedInConversation: asker } : {})
     })
-    const to = `orca_session_id:${sessionId}`
-    db.insertMessage({
-      id,
-      from: BOT_ITEM_MAIL_SENDER,
-      to,
-      type: 'status',
-      subject: mail.subject,
-      body: expired.size
-        ? `${delivered.body}\n\n[Orca: Some of the owner's attachments expired before delivery.]`
-        : delivered.body,
-      payload,
-      orcaAuthored: 'item-mail'
+    const admitted = await admitBotMail(runtime, bot, owed.chatId, (recipient, ownerHome) => {
+      if (claimedUploads && recipient !== sessionId) {
+        return false
+      }
+      sessionId = recipient
+      const to = botHomeMailbox(sessionId)
+      db.insertMessage({
+        id,
+        from: BOT_ITEM_MAIL_SENDER,
+        to,
+        type: 'status',
+        subject: mail.subject,
+        body: expired.size
+          ? `${delivered.body}\n\n[Orca: Some of the owner's attachments expired before delivery.]`
+          : delivered.body,
+        payload,
+        orcaAuthored: 'item-mail'
+      })
+      if (ownerHome) {
+        rememberBotHomeMail(runtime, bot.id, id)
+      }
+      runtime.notifyMessageArrived(to, 'status')
+      return true
     })
-    runtime.notifyMessageArrived(to, 'status')
+    if (!admitted) {
+      return false
+    }
+  }
+  if (botSessionRecord(sessionId)?.kind === 'cli') {
+    return true
   }
   // The chat shows the change itself, naming who made it; the mail row stays hidden there. A change
   // made in the chat the mail lands in (Home, when the item's chat takes no mail) has its own row there.

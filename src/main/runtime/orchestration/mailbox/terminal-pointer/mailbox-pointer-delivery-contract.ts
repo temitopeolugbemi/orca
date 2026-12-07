@@ -45,6 +45,8 @@ export type PointerDeliveryDependencies<TWaiter extends OrchestrationMessageWait
 
 /** How delivery writes a pointer into its PTY and times the Enter after it. */
 export type OrchestrationPointerPty = {
+  formatPointer?: (ptyId: string, messageIds: readonly string[]) => string | undefined
+  stageDelivery?: (ptyId: string, messageIds: readonly string[]) => (() => void) | undefined
   isAgentSettledForDelivery: (
     ptyId: string,
     reservedByMailbox?: DeferredReservedTypesByMailbox

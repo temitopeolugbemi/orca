@@ -9,6 +9,7 @@ import type { BotWakingPlace } from '../../../../../bots/bot-request-asker'
 import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-read'
 import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
+import { botSessionRecord } from '../../../../../bots/bot-session-record'
 import { chatPaneKey } from '../../../../../external-conversations/external-conversation-chat'
 import { botRequestActsFor } from './bot-request-record'
 import { workspaceOf } from '../../../../../bots/bot-stamped-askers'
@@ -34,11 +35,17 @@ export async function readBotTurnStart(
   chatId: string | null
 ): Promise<{ place: BotWakingPlace | null; actsFor: BotRequestAsker[] | null }> {
   const key = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))?.key
-  const recorded = chatId ? db.getBotConversationActsFor(chatId)?.actsFor : undefined
   const host = await requireStructuredHost(runtime)
+  const cli = botSessionRecord(sessionId, host)?.kind === 'cli'
+  const recorded = cli
+    ? [{ kind: 'owner' as const }]
+    : chatId
+      ? db.getBotConversationActsFor(chatId)?.actsFor
+      : undefined
   const turn = await readNewestBotActingTurn(
     await host.journalReads(sessionId),
     {
+      ...(cli ? { cli: true as const } : {}),
       isBotRequest: (messageId) => db.getBotRequest(messageId) !== undefined,
       botRequestActsFor: (messageId) => botRequestActsFor(db, messageId),
       conversationActsFor: recorded ?? [],

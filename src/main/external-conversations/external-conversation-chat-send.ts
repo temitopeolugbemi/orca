@@ -33,6 +33,8 @@ export async function deliverToChat(
     admitted?: () => (() => void) | void
     deliveryId?: string
     images?: readonly string[]
+    beforeDelivery?: () => void
+    committed?: () => void
   }
 ): Promise<Delivery> {
   if (!chat) {
@@ -102,6 +104,55 @@ export async function deliverToChat(
 // Reads of the carried cards before the message goes alone: each retry follows a person's change.
 const CARRY_READS = 3
 
+export function connectorTurnBody(
+  link: ExternalConversationLink,
+  delivery: Parameters<typeof deliverToChat>[2],
+  carried: CarriedMessages = NOTHING_CARRIED
+) {
+  const { asker, note } = delivery
+  const text = asker
+    ? connectorAskerPrompt(link.source, asker, note, delivery)
+    : connectorPlainMessages([delivery, ...(delivery.later ?? [])], note)
+  // Kept beside the message for the chat's tag, with only the links a tag may open or fetch.
+  const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
+  const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
+  return {
+    kind: 'message' as const,
+    role: 'user' as const,
+    // Its images ride as a person's attached ones would; the chat shows them with the message.
+    blocks: [
+      ...carried.blocks,
+      { type: 'text' as const, text },
+      ...(delivery.images ?? []).map((path) => ({ type: 'image-ref' as const, path }))
+    ],
+    // An event no one asked through is the connector's too, so the turn finds its conversation;
+    // a bot's message whose asker didn't parse is someone unknown's, never the owner's.
+    ...(asker || delivery.memorySource || link.bot ? { origin: 'connector' as const } : {}),
+    ...(stored ? { asker: stored } : {}),
+    // Whose delivery this is, kept with it: a prompt its turn raises is that conversation's.
+    ...(link.bot
+      ? { connectorConversation: { source: link.source, externalId: link.externalId } }
+      : {}),
+    ...leaveEligibleBatch(link, asker, [
+      ...carried.askers.map((each) => ({ asker: each })),
+      ...(delivery.later ?? [])
+    ]),
+    ...carriedFields(carried),
+    // Its reply outbox rows commit with this admission (design item 125).
+    ...(delivery.reply && delivery.deliveryId
+      ? {
+          connectorDelivery: {
+            account: delivery.reply.account,
+            conversation: { source: link.source, externalId: link.externalId },
+            deliveryId: delivery.deliveryId,
+            ...(carriedIds.length ? { carried: carriedIds } : {})
+          }
+        }
+      : {}),
+    ...(delivery.memorySource ? { memorySource: delivery.memorySource } : {})
+  }
+}
+
 function sendConnectorTurn(
   chat: ConversationChat,
   link: ExternalConversationLink,
@@ -109,13 +160,6 @@ function sendConnectorTurn(
   carried: CarriedMessages,
   admit: () => void
 ) {
-  const { asker, note, signal } = delivery
-  const text = asker
-    ? connectorAskerPrompt(link.source, asker, note, delivery)
-    : connectorPlainMessages([delivery, ...(delivery.later ?? [])], note)
-  // Kept beside the message for the chat's tag, with only the links a tag may open or fetch.
-  const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
-  const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
   return sendAgentTurn({
     kind: 'structured-session',
@@ -125,52 +169,21 @@ function sendConnectorTurn(
     // Admission is the receipt; the host's feed tells how the turn went.
     budgetMs: 0,
     turn: {
-      body: {
-        kind: 'message',
-        role: 'user',
-        // Its images ride as a person's attached ones would; the chat shows them with the message.
-        blocks: [
-          ...carried.blocks,
-          { type: 'text', text },
-          ...(delivery.images ?? []).map((path) => ({ type: 'image-ref' as const, path }))
-        ],
-        // An event no one asked through is the connector's too, so the turn finds its conversation;
-        // a bot's message whose asker didn't parse is someone unknown's, never the owner's.
-        ...(asker || delivery.memorySource || link.bot ? { origin: 'connector' as const } : {}),
-        ...(stored ? { asker: stored } : {}),
-        // Whose delivery this is, kept with it: a prompt its turn raises is that conversation's.
-        ...(link.bot
-          ? { connectorConversation: { source: link.source, externalId: link.externalId } }
-          : {}),
-        ...leaveEligibleBatch(link, asker, [
-          ...carried.askers.map((each) => ({ asker: each })),
-          ...(delivery.later ?? [])
-        ]),
-        ...carriedFields(carried),
-        // Its reply outbox rows commit with this admission (design item 125).
-        ...(delivery.reply && delivery.deliveryId
-          ? {
-              connectorDelivery: {
-                account: delivery.reply.account,
-                conversation: { source: link.source, externalId: link.externalId },
-                deliveryId: delivery.deliveryId,
-                ...(carriedIds.length ? { carried: carriedIds } : {})
-              }
-            }
-          : {}),
-        ...(delivery.memorySource ? { memorySource: delivery.memorySource } : {})
-      },
+      body: connectorTurnBody(link, delivery, carried),
       operationId: createStructuredAgentSessionOperationId(randomUUID),
       expectedRuntimeFence: fence,
       delivery: 'now',
       personsMessage: true,
       // Runs synchronously at admission, so a disable cannot interleave before the send.
       beforeRun: () => {
-        if (signal.aborted) {
-          throw new Error(refusalOf(signal))
+        delivery.beforeDelivery?.()
+        if (delivery.signal.aborted) {
+          throw new Error(refusalOf(delivery.signal))
         }
         admit()
-      }
+      },
+      ...(delivery.beforeDelivery ? { admitting: delivery.beforeDelivery } : {}),
+      ...(delivery.committed ? { admitted: delivery.committed } : {})
     }
   })
 }

@@ -4,7 +4,7 @@ import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group
 import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
-import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
+import { admitHomeRequest, rememberBotHomeMail } from '../../../../../bots/bot-home-request'
 import {
   failureHeldChat,
   heldChatSentNext,
@@ -287,6 +287,9 @@ async function admitBotRequestMail(
       return blockedReceipt(admission)
     }
     const { message } = admission
+    if (!teammate && !receiving.newChat && receiving.via !== 'address' && !groupScope) {
+      rememberBotHomeMail(runtime, target.id, message.id)
+    }
     runtimeBotGroups(runtime).noteMailed(groupScope?.operationId, target.id)
     card.write({ messageId: message.id })
     const sent = recordReceiptForPostCommitNudge(
@@ -326,8 +329,5 @@ async function admitBotRequestMail(
     return admit(args.to, false, await failureHeldChat(runtime, receiving.chat, home)).receipt
   }
   // Held through the store, so a new Chat can't retire it before mailing; a teammate's goes to their Home.
-  return runtimeBotChats(runtime).withChat(target.id, teammate ?? 'owner', async (sessionId) => {
-    const held = await failureHeldChat(runtime, sessionId, true)
-    return admit(sessionAddress(sessionId), false, held).receipt
-  })
+  return admitHomeRequest(runtime, target.id, teammate ?? 'owner', admit)
 }

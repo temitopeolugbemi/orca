@@ -10,6 +10,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layo
 import { installOrcadRelayAndAccount } from '../orcad-orca-account'
 import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-daemon-provider-relay-route'
 import { admitOrcadProviderRelaySpawn } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
+import { configureKeptToolGrants } from '../../bots/tool-relay/kept-tool-grants'
 
 /** Before the chat journal opens, so chats kept by the daemon across an orcad restart reattach. */
 export function installOrcadDaemonProviderRelayRoute(
@@ -33,6 +34,7 @@ export async function attachOrcadRuntimeServices(args: {
   attachAccounts: () => void
 }): Promise<OrcadRelay> {
   const { runtime, store, registerCleanup } = args
+  configureKeptToolGrants({ bots: () => store.getBots(), runtime: () => runtime })
   // Agent detection answers RPC before release reclaim, and must count Orca's copies then too.
   const { provideManagedAgentDetection } =
     await import('../../runtime/rpc/methods/host-management/managed-copy-detection')

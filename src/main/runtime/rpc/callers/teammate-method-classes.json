@@ -741,6 +741,7 @@
     "bots.chats.unseen",
     "bots.cli.launch",
     "bots.cli.status",
+    "bots.home.switch",
     "bots.composio.removeKey",
     "bots.composio.setKey",
     "bots.connect.cancel",

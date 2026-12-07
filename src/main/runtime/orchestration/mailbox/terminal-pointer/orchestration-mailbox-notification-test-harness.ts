@@ -299,5 +299,5 @@ export function pointerCount(write: ReturnType<typeof vi.fn>): number {
 }
 
 export function isMailboxPointer(payload: unknown): boolean {
-  return String(payload).includes(' orchestration check')
+  return String(payload).includes(' orchestration check') || String(payload).includes('Orca mail:')
 }

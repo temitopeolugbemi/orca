@@ -27,6 +27,7 @@ import { isRootTurnRecord, isRootUserMessage, turnMessages } from './bot-turn-me
 import { requestTextOf } from './bot-request-text'
 import { requestTurnAskedBy } from './bot-request-askers-of'
 import { runActsFor } from '../../shared/bots/bot-home-of'
+import { agentTypedCliTurn } from './bot-cli-turn-asker'
 
 /** The conversation a request came in, as Orca Cloud names it. */
 export type BotRequestConversation = { source: ConnectorSource; externalId: string }
@@ -83,6 +84,8 @@ export type BotActingTurn = {
 }
 
 export type BotActingTurnLookups = {
+  /** CLI input stamped as an agent never inherits the conversation's owner. Chat rules stay unchanged. */
+  cli?: true
   /** Whether a message is a bot request Orca admitted. */
   isBotRequest: (messageId: string) => boolean
   /** Whom an admitted bot request acts for, from Orca's record of it; null when unreadable. */
@@ -240,6 +243,10 @@ export function readBotActingTurnWithin(
   const sends = personSendsOf(submissions)
   // A turn only worker mail woke reads an older turn's askers, never its place: its work is no thread's.
   for (const [index, window] of turnWindows(items, submissions, newestTurns).entries()) {
+    const agentTyped = lookups.cli && agentTypedCliTurn(window)
+    if (agentTyped) {
+      return agentTyped
+    }
     const readings = window.map((item) => ({ item, reading: readItem(item.body, lookups) }))
     const carried = window.flatMap((item) =>
       carriedAskersOf(item.body, lookups.conversationWorkspaceId)

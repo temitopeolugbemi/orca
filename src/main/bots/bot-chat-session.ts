@@ -46,6 +46,7 @@ import {
   type BotSessionTabHost
 } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import { routeBotHomeDeliveries } from './bot-home-delivery'
 
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
@@ -194,7 +195,8 @@ export function botChatSessions(deps: BotChatDependencies) {
     botId: string,
     sessionId: string | undefined,
     text: string,
-    sending: () => void
+    sending: () => void,
+    run?: BotRunFields
   ): Promise<Delivered> => {
     const lock = sessionId
       ? sessionLockKey(botId, botHomeRootOf(await deps.host())(sessionId))
@@ -205,7 +207,7 @@ export function botChatSessions(deps: BotChatDependencies) {
         return admitting.send(...args)
       }
       const chat = sessionId ?? (await open(host, bot, 'owner'))
-      return deliver(host, { ...admitting, send }, botId, chat, text, 'card-answer')
+      return deliver(host, { ...admitting, send }, botId, chat, text, 'card-answer', run)
     })
   }
 
@@ -306,19 +308,22 @@ export function botOnAgent(bot: Bot, agent: BotAgent | undefined): Bot {
 }
 
 export function runtimeBotChats(runtime: OrcaRuntimeService) {
-  return botChatSessions({
-    bots: runtime.bots,
-    host: () => requireStructuredHost(runtime),
-    createChat: async (bot, sessionId, of) => {
-      await startBotSession(runtime, bot, {
-        sessionId,
-        actsFor: { actsFor: botHomeActsFor(bot, of) }
-      })
-    },
-    showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),
-    syncVisibleTab: (host, bot, sessionId) =>
-      syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
-    closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
-    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
-  })
+  return routeBotHomeDeliveries(
+    runtime,
+    botChatSessions({
+      bots: runtime.bots,
+      host: () => requireStructuredHost(runtime),
+      createChat: async (bot, sessionId, of) => {
+        await startBotSession(runtime, bot, {
+          sessionId,
+          actsFor: { actsFor: botHomeActsFor(bot, of) }
+        })
+      },
+      showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),
+      syncVisibleTab: (host, bot, sessionId) =>
+        syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
+      closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
+      dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
+    })
+  )
 }

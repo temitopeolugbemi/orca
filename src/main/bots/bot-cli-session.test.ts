@@ -37,7 +37,9 @@ it('launches Same as chats with the chat account and explicit default permission
       'default',
       '--setting-sources=user,project,local',
       '--strict-mcp-config',
-      '--mcp-config={"mcpServers":{"orca-notes":{"type":"stdio","command":"node","args":["notes.mjs"]}}}',
+      '--allowed-tools',
+      'mcp__orca__read_message',
+      '--mcp-config={"mcpServers":{"orca-notes":{"type":"stdio","command":"node","args":["notes.mjs"]},"orca":{"type":"http","url":"http://127.0.0.1:4100/bot-cli-mailbox/mcp","headers":{"authorization":"Bearer ${ORCA_BOT_TOOLS_TOKEN}"}}}}',
       ...instructionArgs(result.sessionId)
     ],
     env: {
@@ -47,7 +49,7 @@ it('launches Same as chats with the chat account and explicit default permission
     cwd: fixture.folder,
     background: true
   })
-  expect(result.tools).toEqual({ servers: ['orca-notes'], appBound: false })
+  expect(result.tools).toEqual({ servers: ['orca-notes', 'orca'], appBound: false })
 })
 
 it('launches Full access with the chat bypass flag', async () => {
@@ -58,9 +60,76 @@ it('launches Full access with the chat bypass flag', async () => {
     '--dangerously-skip-permissions',
     '--setting-sources=user,project,local',
     '--strict-mcp-config',
-    '--mcp-config={"mcpServers":{"orca-notes":{"type":"stdio","command":"node","args":["notes.mjs"]}}}',
+    '--allowed-tools',
+    'mcp__orca__read_message',
+    '--mcp-config={"mcpServers":{"orca-notes":{"type":"stdio","command":"node","args":["notes.mjs"]},"orca":{"type":"http","url":"http://127.0.0.1:4100/bot-cli-mailbox/mcp","headers":{"authorization":"Bearer ${ORCA_BOT_TOOLS_TOKEN}"}}}}',
     ...instructionArgs(result.sessionId)
   ])
+})
+
+it('preapproves exactly the Orca message read tool in Ask mode', async () => {
+  await launchBotCliSession(fixture.context, fixture.bot.id)
+  const { args, env } = fixture.launches[0]!
+  const allowed = args.flatMap((value, index) => {
+    if (value === '--allowed-tools' || value === '--allowedTools') {
+      const nextFlag = args.findIndex((arg, at) => at > index && arg.startsWith('--'))
+      return args.slice(index + 1, nextFlag === -1 ? undefined : nextFlag)
+    }
+    return /^--allowed(?:Tools|-tools)=/.test(value) ? [value.split('=').slice(1).join('=')] : []
+  })
+  expect(allowed).toEqual(['mcp__orca__read_message'])
+  expect(args.filter((arg) => arg.includes('allowed'))).toEqual(['--allowed-tools'])
+  expect(
+    args.slice(args.indexOf('--permission-mode'), args.indexOf('--permission-mode') + 2)
+  ).toEqual(['--permission-mode', 'default'])
+  expect(args).not.toContain('--dangerously-skip-permissions')
+  expect(args).not.toContain('--allow-dangerously-skip-permissions')
+  expect(env.NO_PROXY).toBe('127.0.0.1,localhost,::1')
+  expect(env.no_proxy).toBe('127.0.0.1,localhost,::1')
+})
+
+it('refuses a configured server that shadows the preapproved Orca read tool', async () => {
+  await writeBotToolServers(fixture.folder, [
+    { name: 'orca', command: 'node', args: ['other.mjs'] }
+  ])
+  await expect(launchBotCliSession(fixture.context, fixture.bot.id)).rejects.toThrow(
+    'The MCP server name orca is reserved'
+  )
+  expect(fixture.launches).toEqual([])
+})
+
+it('binds mailbox tool tokens to one bot CLI session across relay adoption', async () => {
+  const first = await launchBotCliSession(fixture.context, fixture.bot.id)
+  const second = await launchBotCliSession(fixture.context, fixture.bot.id)
+  const firstToken = fixture.launches[0]!.env.ORCA_BOT_TOOLS_TOKEN!
+  const secondToken = fixture.launches[1]!.env.ORCA_BOT_TOOLS_TOKEN!
+  expect(firstToken).not.toBe(secondToken)
+  const firstCaller = fixture.grants.ptyCallerOf(firstToken)
+  expect(firstCaller).toEqual({
+    botId: fixture.bot.id,
+    sessionId: first.sessionId,
+    grantKey: `pty:${first.ptyId}:${fixture.store.getRecord(first.sessionId)!.lease.ownerProcess!.spawnToken}`,
+    daemonInstance: 'fixture-daemon'
+  })
+  expect(fixture.grants.ptyCallerOf(secondToken)?.sessionId).toBe(second.sessionId)
+  await fixture.restart()
+  expect(fixture.grants.ptyCallerOf(firstToken)).toEqual(firstCaller)
+  expect(fixture.grants.ptyCallerOf(secondToken)?.sessionId).toBe(second.sessionId)
+  await fixture.exitPty(first.ptyId)
+  expect(fixture.grants.ptyCallerOf(firstToken)).toBeNull()
+  expect(fixture.grants.ptyCallerOf(secondToken)?.sessionId).toBe(second.sessionId)
+})
+
+it('refuses a bot token without a retained CLI grant for mailbox tools', async () => {
+  const shared = await fixture.grants.grant(
+    fixture.bot.id,
+    { bot: fixture.folder },
+    async () => 'http://127.0.0.1:4101',
+    undefined
+  )
+  expect(fixture.grants.of(shared.token)?.owner).toBe(fixture.bot.id)
+  expect(fixture.grants.ptyCallerOf(shared.token)).toBeNull()
+  expect(fixture.grants.ptyCallerOf('unissued-token')).toBeNull()
 })
 
 it('starts the bot screen canary after launch without needing a hook or delivery', async () => {
@@ -109,10 +178,12 @@ it('keeps an empty Orca server set strict', async () => {
     'default',
     '--setting-sources=user,project,local',
     '--strict-mcp-config',
-    '--mcp-config={"mcpServers":{}}',
+    '--allowed-tools',
+    'mcp__orca__read_message',
+    '--mcp-config={"mcpServers":{"orca":{"type":"http","url":"http://127.0.0.1:4100/bot-cli-mailbox/mcp","headers":{"authorization":"Bearer ${ORCA_BOT_TOOLS_TOKEN}"}}}}',
     ...instructionArgs(result.sessionId)
   ])
-  expect(result.tools.servers).toEqual([])
+  expect(result.tools.servers).toEqual(['orca'])
 })
 
 it('refuses agent callers at launch and status', async () => {
@@ -219,7 +290,7 @@ it('serves owner launch and status through the RPC methods', async () => {
   )
   expect(launched).toMatchObject({
     ok: true,
-    result: { kind: 'cli', botId: fixture.bot.id, tools: { servers: ['orca-notes'] } }
+    result: { kind: 'cli', botId: fixture.bot.id, tools: { servers: ['orca-notes', 'orca'] } }
   })
   const record = fixture.store.listRecords()[0]!
   const status = await dispatcher.dispatch(

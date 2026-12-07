@@ -2,6 +2,7 @@
 // startup trigger that serves those daemon starts' fronts. Light on purpose: the relay itself loads
 // only when a daemon start says it keeps an agent's grants, or a chat launches.
 import type { Bot } from '../../../shared/bot-types'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botHomeFolder } from '../bot-home'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import {
@@ -13,6 +14,7 @@ import {
 export type KeptToolGrantsConfig = {
   /** The current bots; null while they can't be read (a kept grant's own folders are used then). */
   bots: () => readonly Pick<Bot, 'id' | 'folder' | 'hostMcpServers'>[] | null
+  runtime?: () => OrcaRuntimeService | null
 }
 
 let config: KeptToolGrantsConfig | null = null
@@ -21,6 +23,10 @@ let serving: Promise<void> | null = null
 /** Desktop startup, where agents can outlive the app; elsewhere nothing is kept. */
 export function configureKeptToolGrants(installed: KeptToolGrantsConfig): void {
   config = installed
+}
+
+export function keptToolRuntime(): OrcaRuntimeService | null {
+  return config?.runtime?.() ?? null
 }
 
 /**

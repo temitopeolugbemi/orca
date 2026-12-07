@@ -12,6 +12,7 @@ import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { connectorOpenerActsFor } from './bot-stamped-askers'
+import { botHomeConnectorDelivery } from './bot-home-connectors'
 
 export function botConversations(deps: {
   bots: Pick<BotController, 'enabled' | 'list'>
@@ -61,12 +62,15 @@ export function botConversations(deps: {
 
 export function runtimeBotConversations(runtime: OrcaRuntimeService): ConversationBots {
   const chats = runtimeBotChats(runtime)
-  return botConversations({
-    bots: runtime.bots,
-    ensureChat: (botId) => chats.ensure(botId, 'owner'),
-    // Stamped as it is made, so whose its work is never waits on its first message being read.
-    startSession: (bot, actsFor) =>
-      startBotSession(runtime, bot, { background: true, actsFor: { actsFor } }),
-    botWork: runtime.botWork
-  })
+  return {
+    ...botConversations({
+      bots: runtime.bots,
+      ensureChat: (botId) => chats.ensureHome(botId, 'owner'),
+      // Stamped as it is made, so whose its work is never waits on its first message being read.
+      startSession: (bot, actsFor) =>
+        startBotSession(runtime, bot, { background: true, actsFor: { actsFor } }),
+      botWork: runtime.botWork
+    }),
+    deliverHome: botHomeConnectorDelivery(runtime)
+  }
 }

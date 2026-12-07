@@ -1,4 +1,5 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { stageBotCliTypist } from '../../../bots/bot-cli-turn-input'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { ptyOwnership } from '../provider/ownership-state'
 import { getProviderForPty } from '../provider/registry'
@@ -65,10 +66,17 @@ export function writePtyFromRuntimeController(
   const typedBy =
     getActiveRpcTypedBy() ??
     (isAgentRpcCaller(getActiveRpcCaller()) ? { by: 'agent' as const } : undefined)
-  const stamp = () =>
-    data && typedBy && botCliSessionForPty(ptyId)
-      ? deps.runtime?.terminalRunFacts.stageInputStamp(ptyId, typedBy)
-      : undefined
+  const stamp = () => {
+    if (!data || !typedBy || !botCliSessionForPty(ptyId)) {
+      return undefined
+    }
+    const rollback = deps.runtime?.terminalRunFacts.stageInputStamp(ptyId, typedBy)
+    const rollbackTurn = stageBotCliTypist(ptyId, typedBy)
+    return () => {
+      rollback?.()
+      rollbackTurn?.()
+    }
+  }
   if (options?.waitForSettlement) {
     // Refuse unsupported settlement before effects; fire-and-forget acceptance cannot clear durable mailbox reservations.
     if (!provider.writeWithSettlement) {

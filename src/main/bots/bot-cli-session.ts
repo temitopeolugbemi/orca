@@ -16,6 +16,7 @@ import { isNativeLocalLocation } from '../../shared/execution-host/execution-hos
 import { requireBotCliToolDaemon } from './bot-cli-session-tools'
 import { botToolRelay } from './tool-relay/bot-tool-relay'
 import { takeProviderRelayFrontPin } from '../provider-relay/provider-relay-front-pins'
+import { BOT_CLI_MAILBOX_PATH, BOT_CLI_MCP_SERVER } from '../../shared/bots/bot-cli-mailbox-tool'
 import { prepareBotCliSessionInstructions } from './bot-cli-session-instructions'
 import {
   reserveBotCliSessionLease,
@@ -109,13 +110,14 @@ export async function launchBotCliSession(context: RpcContext, botId: string) {
     const instructions = await prepareBotCliSessionInstructions(runtime, bot, record)
     const reserved = await reserveBotCliSessionLease(host.deps.store, record, host.deps.claimKeyId)
     spawnToken = reserved.lease.reservedSpawnToken!
+    let mailboxOrigin: string | undefined
     const { tools } = await sessionMcpLaunchTools(bot, record, botHomeFolder(bot), {
       relays: true,
       spawnToken,
       relay: {
         hostRevocationGeneration: (owner) => botToolRelay.hostRevocationGeneration(owner),
-        grant: (owner, folders, options) =>
-          botToolRelay.grant(owner, folders, {
+        grant: async (owner, folders, options) => {
+          const grant = await botToolRelay.grant(owner, folders, {
             ...options,
             keepFor: {
               chatKey: sessionId,
@@ -124,14 +126,22 @@ export async function launchBotCliSession(context: RpcContext, botId: string) {
               pty: { client: daemon, ptyId: cli.ptyId }
             }
           })
+          mailboxOrigin = grant.origin
+          return grant
+        }
       },
       isHostMcpEnabled: () =>
         runtime.bots.list().find((entry) => entry.id === botId)?.hostMcpServers === true
     })
+    if (!mailboxOrigin) {
+      throw new Error('The bot CLI mailbox has no tool relay.')
+    }
+    const mailboxUrl = `${mailboxOrigin}${BOT_CLI_MAILBOX_PATH}`
     dispose = prepareBotCliSessionSpawn(cli.paneKey, (launch) =>
       botCliSessionCommand(launch, permission, tools, {
         sessionId,
         spawnToken: reserved.lease.reservedSpawnToken!,
+        mailboxUrl,
         ...instructions
       })
     )
@@ -172,7 +182,10 @@ export async function launchBotCliSession(context: RpcContext, botId: string) {
       kind: 'cli' as const,
       ...cli,
       lease: live.lease.claimStatus,
-      tools: { servers: tools.servers.map((server) => server.name), appBound: tools.appBound }
+      tools: {
+        servers: [...tools.servers.map((server) => server.name), BOT_CLI_MCP_SERVER],
+        appBound: tools.appBound
+      }
     }
   } catch (error) {
     if (!dispatched || runtime.getPtyLivenessVerdict(cli.ptyId)?.status === 'exited') {

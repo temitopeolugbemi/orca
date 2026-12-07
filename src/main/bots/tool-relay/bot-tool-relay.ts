@@ -18,6 +18,7 @@ import { header, readBody, RelayRefusal } from './bot-tool-relay-requests'
 import * as answers from './bot-tool-relay-sign-in-answer'
 import { streamRelayUpstreamResponse } from './bot-tool-relay-tools-list-response'
 import * as upstreamClient from './bot-tool-relay-upstream'
+import { botCliMailboxTarget, serveBotCliRelayMailbox } from '../bot-cli-mailbox-relay'
 
 /** Why a call was aborted: the agent hung up, or the tool, its sign-in or the bot went. */
 const AGENT_LEFT = Symbol('agent left')
@@ -167,7 +168,8 @@ export class BotToolRelay {
       if (!this.kept.answers(req, res, this.port) || req.headers.origin !== undefined) {
         throw new RelayRefusal(403, 'Not allowed.')
       }
-      const match = grants.relayToolPath(req.url ?? '')
+      const mailbox = botCliMailboxTarget(req.url ?? '')
+      const match = mailbox ?? grants.relayToolPath(req.url ?? '')
       if (!match) {
         throw new RelayRefusal(404, 'Not found.')
       }
@@ -207,6 +209,10 @@ export class BotToolRelay {
           abort.abort(AGENT_LEFT)
         }
       })
+      if (mailbox) {
+        await serveBotCliRelayMailbox(req, res, this.kept, abort.signal)
+        return
+      }
       if (match.process === undefined) {
         const { scope, credentialId, normalizeArrayItems } = match
         const target = { owner: grant.owner, scope, folder, credentialId, normalizeArrayItems }

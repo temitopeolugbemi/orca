@@ -1,4 +1,5 @@
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
+import { botCliStoredDelivery } from '../../../../bots/bot-cli-home-delivery'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { AGENT_STATUS_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
@@ -58,8 +59,12 @@ export function structuredMailMessage(input: {
   provenanceCache?: StructuredMailProvenanceCache
   precomputedFrom?: StructuredMailSourceResult
 }): { body: AgentJournalMessageItem; whole: boolean } {
+  const home = botCliStoredDelivery(input.message)
+  if (home && input.allowWhole !== false && !structuredAgentSessionBlocksTooLarge(home.blocks)) {
+    return { body: home, whole: true }
+  }
   const from = input.precomputedFrom ?? structuredMailSource({ ...input, batch: [input.message] })
-  if (input.allowWhole !== false) {
+  if (!home && input.allowWhole !== false) {
     const formatting = {
       cliCommand: input.cliCommand,
       followUp: input.followUp,
@@ -108,7 +113,10 @@ export function structuredMailMessage(input: {
     [input.message.id]
   ).trim()
   return {
-    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: pointer }], from },
+    body: {
+      ...(home ?? { kind: 'message', role: 'user', from }),
+      blocks: [{ type: 'text', text: pointer }]
+    },
     whole: false
   }
 }

@@ -1,0 +1,59 @@
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { botHomeMailbox } from './bot-home-mailbox'
+import { runLifecycleWriteTransaction } from '../runtime/orchestration/db/lifecycle-write-transaction-runner'
+
+// Home switches queued across a host restart belong to the next phase.
+const pending = new WeakMap<OrcaRuntimeService, Map<string, Set<string>>>()
+
+export function rememberBotHomeMail(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  messageId: string
+): void {
+  let bots = pending.get(runtime)
+  if (!bots) {
+    bots = new Map()
+    pending.set(runtime, bots)
+  }
+  let ids = bots.get(botId)
+  if (!ids) {
+    ids = new Set()
+    bots.set(botId, ids)
+  }
+  ids.add(messageId)
+}
+
+/** A pointer carries no content. Unread mail still behind it can follow Home without a second insert. */
+export function rehomeBotMail(runtime: OrcaRuntimeService, botId: string, sessionId: string): void {
+  const ids = pending.get(runtime)?.get(botId)
+  if (!ids?.size) {
+    return
+  }
+  const db = runtime.getOrchestrationDb()
+  const to = botHomeMailbox(sessionId)
+  const moved = runLifecycleWriteTransaction(db.db, 'bot_home_mail', () => {
+    const messages = [...ids].flatMap((id) => {
+      const row = db.getMessageById(id)
+      if (!row || row.read) {
+        ids.delete(id)
+        return []
+      }
+      // A chat's journal admission already owns that content, including an uncertain handoff.
+      if (db.getStructuredMailSendsForMessages([id]).length) {
+        return []
+      }
+      return row.to_handle === to ? [] : [row]
+    })
+    for (const row of messages) {
+      db.db
+        .prepare(`UPDATE messages SET to_handle = ?, delivered_at = NULL,
+        pointer_enter_pending = 0, pointer_pty_id = NULL, pointer_process_incarnation = NULL
+        WHERE id = ? AND read = 0`)
+        .run(to, row.id)
+    }
+    return messages
+  })
+  for (const type of new Set(moved.map((row) => row.type))) {
+    runtime.notifyMessageArrived(to, type)
+  }
+}

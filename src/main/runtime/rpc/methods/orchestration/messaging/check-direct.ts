@@ -13,6 +13,7 @@ import type { z } from 'zod'
 import { resolveCheckMailAudience } from './check-mail-audience'
 import { readAudienceFilteredDirectMessages } from './check-direct-audience'
 import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
+import { recordBotCliMailRead } from '../../../../../bots/bot-cli-turn-mail'
 
 type CheckParamsInput = z.infer<typeof CheckParams>
 
@@ -81,6 +82,12 @@ export async function checkDirectMailbox(args: {
             }
           : {})
       })
+    const recorded = recordBotCliMailRead(readerSessionId, messages, db, () =>
+      runtime.orchestrationSenderNames.snapshotReader()
+    )
+    if (recorded) {
+      await recorded
+    }
     return consumeUnread && messages.length
       ? args.reconciliation.takeDirect({
           selected: messages,

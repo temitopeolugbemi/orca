@@ -296,7 +296,7 @@ export class StructuredAgentSessionHost {
   forkBoundary: Background['forkBoundary'] = (...a) => this.background.forkBoundary(...a)
   savedContent = (sessionId: string) => this.background.savedContent(sessionId)
   /** A conversation's bounded journal reads, opened at rest. */
-  journalReads = async (id: string) => (await this.conversation(id)).journal.reads
+  journalReads = this.reads.journalReads
   historyItem = (id: string, itemId: string) => this.background.historyItem(id, itemId)
   conversationOutline = (sessionId: string) => this.background.conversationOutline(sessionId)
   namingPrompt = this.reads.namingPrompt

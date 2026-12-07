@@ -32,6 +32,16 @@ afterEach(async () => {
 const pointerWrites = () => fixture.write.mock.calls.filter(([, data]) => isMailboxPointer(data))
 const enterWrites = () => fixture.write.mock.calls.filter(([, data]) => data === '\r')
 
+it('names only the read tool and message id in a bot CLI Home notice', async () => {
+  const message = fixture.message()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(pointerWrites()).toEqual([
+    [PTY_ID, `\nOrca mail: use mcp__orca__read_message with messageId for each: ${message.id}.\n`]
+  ])
+  expect(enterWrites()).toEqual([[PTY_ID, '\r']])
+  expect(fixture.db.getMessageById(message.id)?.read).toBe(0)
+})
+
 async function resumesOnce() {
   expect(fixture.runtime.readBotCliInputHold(PTY_ID)).toBe('prompt')
   const message = fixture.message()

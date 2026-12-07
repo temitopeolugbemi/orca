@@ -31,6 +31,7 @@ import { lookupOrcaAgentSession } from '../../../orchestration/mailbox/routing/s
 import { conversationRecordReader } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { AgentSessionRecordStore } from '../../../agent-session/records/agent-session-record-store'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { botSessionRecord } from '../../../../bots/bot-session-record'
 import { structuredWorkerHostScope } from '../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import {
   BOT_ITEM_READ_METHOD_NAMES,
@@ -262,6 +263,10 @@ function declaredNamesCaller(
 ): boolean {
   if (typeof declared !== 'string') {
     return false
+  }
+  const cli = botSessionRecord(caller.sessionId)?.cli
+  if (cli && declared === cli.terminal && cli.endedAt === null) {
+    return true
   }
   if (isOrcaSessionId(declared)) {
     return canonicalOrcaSessionId(declared) === caller.orcaSessionId

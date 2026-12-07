@@ -1,4 +1,5 @@
 import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { botCliOrChatJournalReads } from '../../../bots/bot-cli-turn-journal'
 import { holdStructuredMailSources } from '../observations/structured-agent-session-mail-sources'
 import {
   createStructuredAgentSessionCatalogReads,
@@ -91,6 +92,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
   }
   const journalOf = async (id: string) => (await context().conversation(id)).journal
   return {
+    journalReads: (id: string) => botCliOrChatJournalReads(context(), id),
     currentWorkAtRest: async (sessionId: string) => {
       await context().conversation(sessionId)
       const { deps, sessions } = context()

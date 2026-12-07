@@ -9,6 +9,7 @@ import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   openTestAgentSessionRecordStore,
+  openTestAgentSessionDatabase,
   closeTestAgentSessionRecordStores
 } from '../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
@@ -44,6 +45,8 @@ import { TERMINAL_MULTIPLEX_METHODS } from '../runtime/rpc/methods/terminal/term
 import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
 import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 import { runWithActiveRpcContext } from '../runtime/rpc/callers/active-call'
+import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
+import { forgetBotCliTurnInput } from './bot-cli-turn-input'
 
 vi.mock('electron', () => ({
   app: { getPath: () => tmpdir(), isPackaged: false },
@@ -59,9 +62,15 @@ export {
   TERMINAL_HANDLE
 } from '../runtime/orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 
-export async function botCliInputFixture() {
+export async function botCliInputFixture(
+  options: {
+    workspaceId?: string
+    runtimeStore?: RuntimeStore
+    host?: StructuredAgentSessionHost
+  } = {}
+) {
   const root = await mkdtemp(join(tmpdir(), 'bot-cli-input-'))
-  const store = await openTestAgentSessionRecordStore(root)
+  const store = options.host?.deps.store ?? (await openTestAgentSessionRecordStore(root))
   const sessionId = randomUUID()
   const now = Date.now()
   await store.founding.commit({
@@ -69,7 +78,7 @@ export async function botCliInputFixture() {
     location: {
       executionHostId: 'local',
       wslDistro: null,
-      workspaceId: WORKTREE_ID,
+      workspaceId: options.workspaceId ?? WORKTREE_ID,
       workspaceKind: 'folder'
     },
     provider: 'claude',
@@ -96,13 +105,17 @@ export async function botCliInputFixture() {
     now
   })
   // Input rules read the real record store without starting a provider host.
-  const host = { deps: { store } } as unknown as StructuredAgentSessionHost
+  const host =
+    options.host ??
+    ({
+      deps: { store, journalDatabase: await openTestAgentSessionDatabase(root) }
+    } as unknown as StructuredAgentSessionHost)
   setStructuredAgentSessionHost(host)
   vi.useFakeTimers({ fakeNodeBuiltins: true })
   const rows: AgentStatusIpcPayload[] = []
   const db = new OrchestrationDb(':memory:')
   const { runtime, write: transportWrite } = await createRuntime(db, {
-    store: mailboxLayoutStore(),
+    store: options.runtimeStore ?? mailboxLayoutStore(),
     launchAgent: 'claude',
     foregroundProcess: 'claude',
     size: { cols: 240, rows: 40 },
@@ -234,6 +247,8 @@ export async function botCliInputFixture() {
     return row
   }
   return {
+    root,
+    sessionId,
     host,
     markers,
     runtime,
@@ -252,10 +267,14 @@ export async function botCliInputFixture() {
     context,
     event,
     message,
+    echoPointers: () => {
+      echoPointers = true
+    },
     setAfterEnter: (callback: () => void) => {
       afterEnter = callback
     },
     async close() {
+      forgetBotCliTurnInput(PTY_ID)
       runtime.botCliAlerts.dispose()
       vi.clearAllTimers()
       vi.useRealTimers()

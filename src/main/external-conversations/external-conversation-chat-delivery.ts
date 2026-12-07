@@ -10,7 +10,7 @@ import type {
 } from '../../shared/connectors/external-conversation-link'
 import { chatPaneKey, watchChatNews, type ConversationChatHost } from './external-conversation-chat'
 import { deliverToChat } from './external-conversation-chat-send'
-import { HOST_CLOCK } from './external-conversation-host'
+import { HOST_CLOCK, type ExternalConversationHost } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
 
 /** A native chat a conversation links to; chats run only on this host. */
@@ -175,6 +175,30 @@ export class ChatDeliveries {
     }
   }
 
+  deliverHome(
+    host: ExternalConversationHost,
+    key: ConversationKey,
+    chat: LinkableChat,
+    delivery: Parameters<ChatDeliveries['deliver']>[3]
+  ): Promise<Delivery> {
+    if (chat.bot?.kind !== 'bot-chat' || !host.bots?.deliverHome) {
+      return this.deliver(host.chat, key, chat, delivery)
+    }
+    return host.bots.deliverHome(
+      chat.bot.botId,
+      key,
+      delivery,
+      (sessionId, current, committed) =>
+        this.deliver(
+          host.chat,
+          key,
+          { ...chat, sessionId },
+          { ...delivery, beforeDelivery: current, committed }
+        ),
+      (sessionId) => this.link(key, { ...chat, sessionId }, delivery.text, delivery.asker)
+    )
+  }
+
   /** Linked once the chat takes the message, so a refused one never takes a shared chat's replies. */
   async deliver(
     chats: ConversationChatHost | undefined,
@@ -185,6 +209,8 @@ export class ChatDeliveries {
       signal: AbortSignal
       /** Images saved on this machine for the turn to see, beside its words. */
       images?: readonly string[]
+      beforeDelivery?: () => void
+      committed?: () => void
     }
   ): Promise<Delivery> {
     // A send starts the chat's agent, so the host is installed for it as any send would.

@@ -1,4 +1,6 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import { recordBotCliMailResult } from '../../../../../bots/bot-cli-turn-mail'
+import { botSessionRecord } from '../../../../../bots/bot-session-record'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTypes } from '../routing'
@@ -57,7 +59,9 @@ export const ORCHESTRATION_CHECK_METHODS = [
       }
     ) => {
       const db = runtime.getOrchestrationDb()
-      const handle = params.terminal ?? 'unknown'
+      const sessionId = sessionCallerOf(orchestrationCaller)?.sessionId
+      const record = sessionId ? botSessionRecord(sessionId) : undefined
+      const handle = record?.kind === 'cli' ? record.cli!.terminal : (params.terminal ?? 'unknown')
       const typeFilter = parseMessageTypes(params.types)
 
       // A restart can reissue a surviving worker PTY's handle; the woken worker still checks with its env
@@ -80,7 +84,13 @@ export const ORCHESTRATION_CHECK_METHODS = [
       const reader = sessionCallerOf(orchestrationCaller)
       // Mail this check takes may still wait as a card in a chat's queue; that card must not run too.
       // The item line is read for this answer only; the check's recorded receipt never holds it.
-      const releasing = <T>(result: T): Promise<T> => {
+      const releasing = async <T>(result: T): Promise<T> => {
+        const recorded = recordBotCliMailResult(sessionId, result, db, () =>
+          runtime.orchestrationSenderNames.snapshotReader()
+        )
+        if (recorded) {
+          await recorded
+        }
         if (consumingCheck && params.ack && !params.wait) {
           runtime.withdrawStaleChatMail(checkedMailboxes(result))
         }

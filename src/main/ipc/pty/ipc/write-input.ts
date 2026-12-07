@@ -18,6 +18,8 @@ import {
   type WriteSettlement
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
+import { stageBotCliTypist } from '../../../bots/bot-cli-turn-input'
+import { typedByOf } from '../../../runtime/rpc/callers/rpc-caller-typed-by'
 
 export function isMainWindowPtyIpcEvent(
   event: IpcMainEvent | IpcMainInvokeEvent,
@@ -120,13 +122,24 @@ export function createPtyWriteInput(deps: {
     data: string,
     verify: boolean
   ): boolean | Promise<boolean> => {
+    const rollback = data
+      ? stageBotCliTypist(id, typedByOf({ caller: { kind: 'desktop' }, runtime: runtime ?? {} })!)
+      : undefined
     if (!verify) {
-      return provider.write(id, data) !== false
+      const accepted = provider.write(id, data) !== false
+      if (!accepted) {
+        rollback?.()
+      }
+      return accepted
+    }
+    const observe = (settlement: WriteSettlement): boolean => {
+      if (settlement.outcome === 'refused') {
+        rollback?.()
+      }
+      return acceptedSettlement(id, settlement)
     }
     const settlement = provider.writeWithSettlement(id, data)
-    return isSettledWrite(settlement)
-      ? acceptedSettlement(id, settlement)
-      : settlement.then((settled) => acceptedSettlement(id, settled))
+    return isSettledWrite(settlement) ? observe(settlement) : settlement.then(observe)
   }
 
   const failedWrite = (id: string, error: unknown, verify: boolean): false => {

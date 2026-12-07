@@ -11,6 +11,7 @@ import { botChatTakingMail, botChatTakingMailNow } from '../runtime/rpc/methods/
 import { runtimeBotChats } from './bot-chat-session'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import { botHome } from '../../shared/bots/bot-home-of'
+import { botHomeSession } from '../../shared/bots/bot-home-session'
 
 /** The session mail for `chatId` reaches; its person's Home Chat once that chat takes none (a room
  *  deleted or left, a chat closed), so item changes and worker reports are never left without a reader. */
@@ -32,8 +33,25 @@ export async function botHomeMailSession(
   bot: Bot,
   homeOf: ReturnType<typeof botHomeOfChat> = 'owner'
 ): Promise<string> {
-  const home = await runtimeBotChats(runtime).ensure(bot.id, homeOf)
+  const home = await runtimeBotChats(runtime).ensureHome(bot.id, homeOf)
   return botChatTakingMailNow(runtime, bot, home)?.sessionId ?? home
+}
+
+export async function admitBotMail<T>(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  chatId: string,
+  admit: (sessionId: string, ownerHome: boolean) => T
+): Promise<T> {
+  const original = await botChatTakingMail(runtime, bot, chatId)
+  if (original) {
+    return admit(original.sessionId, false)
+  }
+  const of = botHomeOfChat(runtime, bot, chatId)
+  return runtimeBotChats(runtime).withHome(bot.id, of, (sessionId, current) => {
+    current()
+    return admit(sessionId, of === 'owner')
+  })
 }
 
 /** The destination still takes this mail after a claim; check and insert in the same turn. */
@@ -47,7 +65,15 @@ export function botMailSessionStillCurrent(
   if (!bot) {
     return false
   }
-  const home = botHome(bot, botHomeOfChat(runtime, bot, chatId))
+  const selected = botHomeSession(bot, botHomeOfChat(runtime, bot, chatId))
+  if (
+    selected?.kind === 'cli' &&
+    selected.sessionId === sessionId &&
+    !botChatTakingMailNow(runtime, bot, chatId)
+  ) {
+    return true
+  }
+  const home = selected?.sessionId ?? botHome(bot, botHomeOfChat(runtime, bot, chatId))
   const recipient =
     botChatTakingMailNow(runtime, bot, chatId) ?? (home && botChatTakingMailNow(runtime, bot, home))
   // The saved Home id can still name a retired chat while a reset creates its successor.

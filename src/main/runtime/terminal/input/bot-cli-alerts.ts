@@ -9,6 +9,7 @@ import { BotCliSessionApprovals } from '../../../bots/bot-cli-session-approvals'
 import type { AgentHookEventPayload } from '../../../../shared/agent-hook-listener/listener-event'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import { showsClaudeDialog } from '../wait/claude-open-dialog-hold'
+import { observeBotCliTurn, forgetBotCliTurnInput } from '../../../bots/bot-cli-turn-input'
 
 export abstract class OrcaRuntimeWithBotCliAlerts extends OrcaRuntimeWithTitlelessPaneAgentIdentity {
   readonly botCliApprovals = new BotCliSessionApprovals()
@@ -21,6 +22,7 @@ export abstract class OrcaRuntimeWithBotCliAlerts extends OrcaRuntimeWithTitlele
     prepare: (ptyId) => this.catchUpTrustedScreen(ptyId),
     onExit: (ptyId, stop) =>
       this.subscribeToPtyExit(ptyId, () => {
+        forgetBotCliTurnInput(ptyId)
         stop()
         this.botCliDeliveryMessages.delete(ptyId)
         this.endedBotCliPtys.delete(ptyId)
@@ -41,6 +43,7 @@ export abstract class OrcaRuntimeWithBotCliAlerts extends OrcaRuntimeWithTitlele
   })
 
   observeBotCliHook(event: AgentHookEventPayload): void {
+    observeBotCliTurn(event)
     this.botCliApprovals.observe(event)
     const record = botCliSessionForPane(event.paneKey)
     if (!record?.cli || event.payload.agentType !== 'claude' || event.isReplay) {

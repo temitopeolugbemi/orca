@@ -30,6 +30,18 @@ export type Delivered = {
   fingerprint: string
 }
 
+export function botDeliveryBody(text: string, from?: BotChatSender, run?: BotRunFields) {
+  const sender =
+    from === 'bot-created' || from === 'card-answer'
+      ? { origin: from }
+      : from?.kind === 'took-over'
+        ? { origin: 'took-over' as const, tookOver: from.tookOver }
+        : from
+          ? { from }
+          : {}
+  return { ...botMessageBody(text, run), ...sender }
+}
+
 /** Sends one bot chat turn into `sessionId`, as the sender `from` names. */
 export const deliver = async (
   host: Pick<BotChatHost, 'deps'>,
@@ -41,15 +53,7 @@ export const deliver = async (
   from?: BotChatSender,
   run?: BotRunFields
 ): Promise<Delivered> => {
-  const sender =
-    from === 'bot-created' || from === 'card-answer'
-      ? { origin: from }
-      : from?.kind === 'took-over'
-        ? { origin: 'took-over' as const, tookOver: from.tookOver }
-        : from
-          ? { from }
-          : {}
-  const body = { ...botMessageBody(text, run), ...sender }
+  const body = botDeliveryBody(text, from, run)
   const operationId = run?.messageId ?? mintAgentSessionOperationId(Date.now())
   assertBotRunWanted(run)
   const outcome = await sendAgentTurn({

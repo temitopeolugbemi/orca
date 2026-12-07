@@ -6,7 +6,12 @@ import {
 import { claudeStructuredPermissionOptions } from '../claude/structured/launch/claude-structured-permission-options'
 import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../claude/structured/launch/claude-discovery-options'
 import { claudeServerConfig } from './bot-tools-claude'
-import { withSessionMcpToolsEnv, type SessionMcpTools } from '../mcp-servers/session-mcp-tools'
+import {
+  withLoopbackNoProxy,
+  withSessionMcpToolsEnv,
+  type SessionMcpTools
+} from '../mcp-servers/session-mcp-tools'
+import { BOT_CLI_ALLOWED_TOOL, BOT_CLI_MCP_SERVER } from '../../shared/bots/bot-cli-mailbox-tool'
 import {
   claudeRefusesMcpConfig,
   withArgs,
@@ -22,6 +27,7 @@ export async function botCliSessionCommand(
     sessionId: string
     spawnToken: string
     promptFile: string
+    mailboxUrl: string
     additionalDirectories: readonly string[]
   }
 ): Promise<string> {
@@ -34,11 +40,21 @@ export async function botCliSessionCommand(
   const mcpServers = Object.fromEntries(
     tools.servers.map((server) => [server.name, claudeServerConfig(server, platformOf(launch))])
   )
+  if (Object.hasOwn(mcpServers, BOT_CLI_MCP_SERVER)) {
+    throw new Error('The MCP server name orca is reserved for this bot CLI session.')
+  }
+  mcpServers[BOT_CLI_MCP_SERVER] = {
+    type: 'http',
+    url: session.mailboxUrl,
+    headers: { authorization: 'Bearer ${ORCA_BOT_TOOLS_TOKEN}' }
+  }
   const args = [
     ...(permissions.permissionMode ? ['--permission-mode', permissions.permissionMode] : []),
     ...Object.keys(permissions.extraArgs ?? {}).map((flag) => `--${flag}`),
     `--setting-sources=${CLAUDE_DEFAULT_SETTING_SOURCES.join(',')}`,
     '--strict-mcp-config',
+    '--allowed-tools',
+    BOT_CLI_ALLOWED_TOOL,
     `--mcp-config=${JSON.stringify({ mcpServers })}`,
     '--append-system-prompt-file',
     session.promptFile,
@@ -56,7 +72,7 @@ export async function botCliSessionCommand(
     })
   )
   const env = {
-    ...withSessionMcpToolsEnv(inheritedProxy, tools),
+    ...withLoopbackNoProxy(withSessionMcpToolsEnv(inheritedProxy, tools)),
     [ORCA_AGENT_SESSION_ID_ENV]: session.sessionId,
     [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: session.spawnToken
   }

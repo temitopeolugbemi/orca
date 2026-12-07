@@ -19,6 +19,7 @@ import { ToolRelayFronts, type ToolRelayKeep } from './bot-tool-relay-fronts'
 import { keptGrantOwnerFolders } from './kept-tool-grants'
 import {
   retainPtyGrant,
+  ptyToolCallerOf,
   preservePendingPtyGrants,
   release,
   type AdoptedRelay,
@@ -131,6 +132,10 @@ export class KeptRelayGrants {
 
   of(token: string): RelayGrant | undefined {
     return this.grants.of(token)
+  }
+
+  ptyCallerOf(token: string) {
+    return ptyToolCallerOf(token, this.grants.of(token), this.adopted)
   }
 
   /** Removes host MCP reach from existing tokens for `owner` without minting a new token. */

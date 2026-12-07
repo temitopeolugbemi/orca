@@ -2,6 +2,7 @@ import type { AutomationRunMessage } from '../../../../../../shared/automations/
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
 import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
+import { botSessionRecord } from '../../../../../bots/bot-session-record'
 import { readBotConversationActsFor } from '../../../../../bots/bot-conversation-acts-for'
 import {
   readBotActingTurn,
@@ -42,10 +43,13 @@ export async function readBotTurn(
   const conversation = key ? { source: key.source, externalId: key.externalId } : null
   const workspaceId = conversation ? workspaceOf(conversation.externalId) : null
   const host = await requireStructuredHost(runtime)
+  const cli = botSessionRecord(sessionId, host)?.kind === 'cli'
   const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
   const bot = botOfSession(runtime.bots, sessionId)
   const personName = (accountId: string) => (bot && botShareAskerOf(bot, accountId).name) ?? null
-  let recorded = readBotConversationActsFor(runtime, root)
+  let recorded = cli
+    ? { actsFor: [{ kind: 'owner' as const }] }
+    : readBotConversationActsFor(runtime, root)
   if (!recorded) {
     // Conversations from before Orca recorded this, and ones a person opened: their first message
     // says, and is kept as the record.
@@ -62,6 +66,7 @@ export async function readBotTurn(
   }
   const actsFor = recorded?.actsFor ?? [{ kind: 'unknown' as const }]
   const lookups = {
+    ...(cli ? { cli: true as const } : {}),
     isBotRequest: (messageId: string) => db.getBotRequest(messageId) !== undefined,
     botRequestActsFor: (messageId: string) => botRequestActsFor(db, messageId),
     conversationActsFor: actsFor,

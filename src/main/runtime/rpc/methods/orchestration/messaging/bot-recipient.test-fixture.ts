@@ -54,6 +54,7 @@ export const botSessionTabsMock = {
 }
 export const botChatSessionMock = {
   requireStructuredHost: async () => ({
+    deps: { store: { getRecord: () => undefined } },
     journalReads: async (sessionId: string) => {
       const items = journals[sessionId] ?? []
       return {
@@ -64,7 +65,14 @@ export const botChatSessionMock = {
     },
     setUserConversationName
   }),
-  runtimeBotChats: () => ({ withChat }),
+  runtimeBotChats: () => ({
+    withChat,
+    withHome: (
+      botId: string,
+      of: BotHomeOf,
+      work: (sessionId: string, current: () => void) => unknown
+    ) => withChat(botId, of, (sessionId) => work(sessionId, () => {}))
+  }),
   // Records whom the conversation acts for, as the real start does.
   startBotSession: async (
     runtime: OrcaRuntimeService,

@@ -31,6 +31,8 @@ import { writeRefused } from '../../../../shared/terminal/pty/lifecycle/pty-writ
 import { runWithActiveRpcCaller } from '../../rpc/callers/active-call'
 import type { DeferredReservedTypesByMailbox } from '../mailbox/terminal-pointer/mailbox-pointer-state'
 import { isBotCliPty } from '../../../bots/bot-cli-session-input'
+import { stageBotCliMail } from '../../../bots/bot-cli-turn-mail'
+import { botCliMailboxNotice } from '../../../../shared/bots/bot-cli-mailbox-tool'
 
 export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness {
   protected abstract issueHandle(
@@ -42,6 +44,15 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
 
   protected orchestrationPointerPty(): OrchestrationPointerPty {
     return {
+      formatPointer: (ptyId, messageIds) =>
+        isBotCliPty(ptyId) ? botCliMailboxNotice(messageIds) : undefined,
+      stageDelivery: (ptyId, messageIds) =>
+        stageBotCliMail(
+          ptyId,
+          messageIds,
+          this.getExistingOrchestrationDb(),
+          this.orchestrationSenderNames.snapshotReader()
+        ),
       observeDelivery: (ptyId, messageIds, held) =>
         this.observeBotCliPointer(ptyId, messageIds, held),
       isAgentSettledForDelivery: (ptyId, reserved) => {
