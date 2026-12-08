@@ -88,6 +88,39 @@ it('preapproves exactly the Orca message read tool in Ask mode', async () => {
   expect(env.no_proxy).toBe('127.0.0.1,localhost,::1')
 })
 
+it('never preapproves the reply tool in either bot CLI permission mode', async () => {
+  for (const permission of ['ask', 'full-access'] as const) {
+    fixture.bot.permissionMode = permission
+    await launchBotCliSession(fixture.context, fixture.bot.id)
+    const { args } = fixture.launches.at(-1)!
+    expect(args.filter((arg) => arg.includes('allowed'))).toEqual(['--allowed-tools'])
+    const start = args.indexOf('--allowed-tools') + 1
+    const end = args.findIndex((arg, index) => index >= start && arg.startsWith('--'))
+    expect(args.slice(start, end)).toEqual(['mcp__orca__read_message'])
+    expect(args.join(' ')).not.toContain('mcp__orca__reply_message')
+    expect(args).not.toContain('--allow-dangerously-skip-permissions')
+    expect(args.includes('--dangerously-skip-permissions')).toBe(permission === 'full-access')
+  }
+})
+
+it('writes CLI mail instructions naming the approved-per-reply MCP tool', async () => {
+  await launchBotCliSession(fixture.context, fixture.bot.id)
+  const { args } = fixture.launches[0]!
+  const instructions = await readFile(
+    args[args.indexOf('--append-system-prompt-file') + 1]!,
+    'utf8'
+  )
+  expect(instructions).toContain('mcp__orca__read_message')
+  expect(instructions).toContain(
+    'mcp__orca__reply_message using { "messageId": "<the message id>", "body": "<your answer>" }'
+  )
+  expect(instructions).toContain(
+    'instead of running orca orchestration reply or orca bot reply in Bash'
+  )
+  expect(instructions).toContain('In Ask mode the owner approves each reply')
+  expect(instructions).toContain('report the refusal instead of using Bash to bypass it')
+})
+
 it('refuses a configured server that shadows the preapproved Orca read tool', async () => {
   await writeBotToolServers(fixture.folder, [
     { name: 'orca', command: 'node', args: ['other.mjs'] }

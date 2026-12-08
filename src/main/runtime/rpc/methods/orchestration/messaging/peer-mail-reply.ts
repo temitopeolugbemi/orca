@@ -37,6 +37,7 @@ export async function replyOverPeerMail(args: {
   orchestrationCaller: OrchestrationEntryCaller | undefined
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
+  revalidateCaller?: () => void
 }): Promise<unknown> {
   const { runtime, original, route, params } = args
   const db = runtime.getOrchestrationDb()
@@ -137,6 +138,7 @@ export async function replyOverPeerMail(args: {
     )
   }
   const server = await requirePeerMailServer(runtime, environmentId)
+  args.revalidateCaller?.()
   // After a re-pair the server no longer knows the old conversation; continue it under the new pairing.
   const current = db.openHomePeerMailConversation({
     environmentId,

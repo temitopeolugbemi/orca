@@ -57,7 +57,8 @@ it('serves the read tool through the existing authenticated Orca relay', async (
   const listing = await request('tools/list')
   expect(listing.status).toBe(200)
   expect(JSON.parse(listing.body).result.tools.map((tool: { name: string }) => tool.name)).toEqual([
-    'read_message'
+    'read_message',
+    'reply_message'
   ])
   await homeAsk(fixture)
   const read = await request('tools/call', token, {

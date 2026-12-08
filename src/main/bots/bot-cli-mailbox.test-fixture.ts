@@ -9,8 +9,27 @@ import { ptyToolGrantKey } from '../daemon/protocol/daemon-pty-tool-grant'
 import * as daemon from './bot-cli-session-tools'
 import { claudeInputScreen } from './bot-cli-input-screen.test-fixture'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
+import { forgetBotCliTurnInput } from './bot-cli-turn-input'
+import { PTY_ID } from './bot-cli-input.test-fixture'
+
+const realSetTimeout = globalThis.setTimeout
+
+// The journal worker opens in real time; keep its fake-timer deadline within five times real time.
+export async function settled<T>(work: Promise<T>): Promise<T> {
+  let done = false
+  const tracked = work.finally(() => {
+    done = true
+  })
+  tracked.catch(() => undefined)
+  for (let step = 0; step < 1_200 && !done; step++) {
+    await vi.advanceTimersByTimeAsync(50)
+    await new Promise((resolve) => realSetTimeout(resolve, 10))
+  }
+  return tracked
+}
 
 export async function botCliMailboxFixture(options: { initialPrompt?: boolean } = {}) {
+  forgetBotCliTurnInput(PTY_ID)
   const fixture = await botHomeFixture()
   await fixture.liveLease()
   await fixture.home('cli')
@@ -56,7 +75,9 @@ export async function botCliMailboxFixture(options: { initialPrompt?: boolean } 
     },
     read: (messageId: string) =>
       client.callTool({ name: 'read_message', arguments: { messageId } }),
-    async otherCli() {
+    reply: (messageId: string, body: string) =>
+      client.callTool({ name: 'reply_message', arguments: { messageId, body } }),
+    async otherCli(terminal = 'term_other_bot_cli') {
       const sessionId = randomUUID()
       const now = Date.now()
       const { record: other } = await fixture.store.founding.commit({
@@ -73,7 +94,7 @@ export async function botCliMailboxFixture(options: { initialPrompt?: boolean } 
           botId: fixture.bot.id,
           ptyId: 'other-bot-cli-pty',
           paneKey: 'other-bot-cli-tab:other-bot-cli-leaf',
-          terminal: 'term_other_bot_cli',
+          terminal,
           daemonInstance: 'daemon-fixture',
           startedAt: now,
           endedAt: null
@@ -90,6 +111,7 @@ export async function botCliMailboxFixture(options: { initialPrompt?: boolean } 
     async close() {
       await client.close()
       await server.close()
+      await settled(fixture.runtime.onPtyExit(PTY_ID, 0))
       await fixture.close()
     }
   }

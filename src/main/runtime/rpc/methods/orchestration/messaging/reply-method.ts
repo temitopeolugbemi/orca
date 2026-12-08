@@ -40,6 +40,12 @@ import {
   refuseLegacyAttachedRecipient
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
+import type { RpcContext } from '../../../core'
+
+export type OrchestrationReplyContext = RpcContext & {
+  // Relay grants can be revoked while routing awaits; recheck before committing the answer.
+  revalidateOrchestrationCaller?: () => void
+}
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -63,9 +69,17 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   },
   handler: async (
     params,
-    { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal },
+    {
+      orchestrationCaller,
+      runtime,
+      recordMutationReceipt,
+      orchestrationMutation,
+      signal,
+      revalidateOrchestrationCaller
+    }: OrchestrationReplyContext,
     access
   ) => {
+    revalidateOrchestrationCaller?.()
     const db = runtime.getOrchestrationDb()
     const { original } = access
     if (access.kind === 'helper') {
@@ -147,7 +161,8 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         params,
         orchestrationCaller,
         orchestrationMutation,
-        recordMutationReceipt
+        recordMutationReceipt,
+        revalidateCaller: revalidateOrchestrationCaller
       })
     }
     if (params.on !== undefined) {
@@ -162,6 +177,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     }
     // Await first, so the refusals and routing below read state as it is after the wait.
     const terminalRecipient = await resolveTerminalAgentRecipient(original.from_handle)
+    revalidateOrchestrationCaller?.()
     // A finished task's worker never reads a reply to its report; refuse before marking or storing anything.
     const reportDispatchId = completionReportDispatchId(db, original)
     const followUp = reportDispatchId ? reportFollowUpAction(db, reportDispatchId) : undefined
@@ -192,6 +208,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     const supersededWarning = supersededReplyWarning(db, original)
     // The answer's record and its mail commit together, so a crash between them can't keep one alone.
     const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
+      revalidateOrchestrationCaller?.()
       refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
       refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
       const stored = db.insertMessage({

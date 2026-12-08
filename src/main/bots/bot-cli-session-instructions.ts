@@ -13,6 +13,13 @@ import { mergeBotEffectiveSkillRepoIds } from './bot-project-runtime-env'
 import { linkedSkillsSection } from '../native-chat/native-chat-skill-roots'
 import { claudeDiscoveryOptions } from '../claude/structured/launch/claude-discovery-options'
 
+export const BOT_CLI_MAIL_REPLY_INSTRUCTIONS =
+  'For Orca mail in this CLI session, read each message with mcp__orca__read_message. ' +
+  'Answer it with mcp__orca__reply_message using { "messageId": "<the message id>", "body": "<your answer>" }. ' +
+  'Use that reply tool instead of running orca orchestration reply or orca bot reply in Bash, even if a mail hint shows those commands. ' +
+  'In Ask mode the owner approves each reply; Full access uses the existing permission bypass. ' +
+  'If the tool refuses the reply, report the refusal instead of using Bash to bypass it.'
+
 function promptFile(sessionId: string): string {
   if (!isOrcaSessionId(sessionId)) {
     throw new Error('The bot CLI session ID is invalid.')
@@ -47,7 +54,11 @@ export async function prepareBotCliSessionInstructions(
   const path = promptFile(record.sessionId)
   await mkdir(dirname(path), { recursive: true, mode: 0o700 })
   // Keep multiline instructions out of the terminal's typed line and the OS argument budget.
-  await writeFile(path, instructions, { encoding: 'utf8', mode: 0o600, flag: 'wx' })
+  await writeFile(path, `${instructions}\n\n${BOT_CLI_MAIL_REPLY_INSTRUCTIONS}`, {
+    encoding: 'utf8',
+    mode: 0o600,
+    flag: 'wx'
+  })
   const discovery = claudeDiscoveryOptions({ configuredArgs: [], linkedRoot: linked.root })
   return { promptFile: path, additionalDirectories: discovery.additionalDirectories }
 }

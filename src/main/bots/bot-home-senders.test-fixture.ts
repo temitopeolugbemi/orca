@@ -88,7 +88,11 @@ export function homeAutomation(fixture: Fixture) {
   )
 }
 
-export function homeAsk(fixture: Fixture) {
+export function homeAsk(
+  fixture: Fixture,
+  type: 'question' | 'status' = 'question',
+  messageId = 'msg_home_ask'
+) {
   return sendToBot(fixture.context, {
     from: 'term_requester',
     to: 'bot:Reviewer',
@@ -98,9 +102,9 @@ export function homeAsk(fixture: Fixture) {
       paneKey: null,
       orcaSessionId: null
     },
-    params: { subject: 'ask delivery', body: 'Which revision?', type: 'question' },
+    params: { subject: 'ask delivery', body: 'Which revision?', type },
     routing: { run: undefined },
-    messageId: 'msg_home_ask'
+    messageId
   })
 }
 

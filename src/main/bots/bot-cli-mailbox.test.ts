@@ -24,7 +24,9 @@ async function fingerprints() {
 }
 
 it('offers only the single message read tool on the bot CLI MCP server', async () => {
-  expect((await fixture.client.listTools()).tools).toEqual([
+  expect(
+    (await fixture.client.listTools()).tools.filter((tool) => tool.name !== 'reply_message')
+  ).toEqual([
     {
       name: 'read_message',
       description: 'Read one message addressed to this bot CLI session and record its check once.',

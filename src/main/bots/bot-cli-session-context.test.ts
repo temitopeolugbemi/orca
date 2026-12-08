@@ -16,6 +16,7 @@ import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { ORCHESTRATION_CALLER_METHODS } from '../runtime/rpc/methods/orchestration/caller-show'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import * as processIdentity from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
+import { BOT_CLI_MAIL_REPLY_INSTRUCTIONS } from './bot-cli-session-instructions'
 
 let fixture: Awaited<ReturnType<typeof botCliSessionFixture>>
 beforeEach(async () => {
@@ -148,7 +149,13 @@ it('delivers the same preamble and skills as a fresh chat for the bot', async ()
     SessionMcpTools.none,
     { mcpConfig: false }
   )
-  expect(chat.systemPrompt).toEqual({ type: 'preset', preset: 'claude_code', append: instructions })
+  expect(instructions.endsWith(`\n\n${BOT_CLI_MAIL_REPLY_INSTRUCTIONS}`)).toBe(true)
+  expect(chat.systemPrompt).toEqual({
+    type: 'preset',
+    preset: 'claude_code',
+    append: instructions.slice(0, -`\n\n${BOT_CLI_MAIL_REPLY_INSTRUCTIONS}`.length)
+  })
+  expect(JSON.stringify(chat.systemPrompt)).not.toContain('mcp__orca__reply_message')
   expect(
     claudeDiscoveryOptions({ configuredArgs: [], linkedRoot: linked.root }).additionalDirectories
   ).toEqual([linkedRoot])

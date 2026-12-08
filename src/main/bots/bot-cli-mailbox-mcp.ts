@@ -6,13 +6,24 @@ import { z } from 'zod'
 import {
   BOT_CLI_MCP_SERVER,
   BOT_CLI_READ_TOOL,
+  BOT_CLI_REPLY_TOOL,
   type BotCliToolCaller
 } from '../../shared/bots/bot-cli-mailbox-tool'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readBotCliMessage } from './bot-cli-mailbox-read'
+import { replyBotCliMessage } from './bot-cli-mailbox-reply'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { readBody, RelayRefusal } from './tool-relay/bot-tool-relay-requests'
 
-const ReadMessageArgs = z.strictObject({ messageId: z.string().min(1).max(256) })
+function readMessageArgs() {
+  const ReadMessageArgs = z.strictObject({ messageId: z.string().min(1).max(256) })
+  return ReadMessageArgs
+}
+
+const ReadMessageArgs = lazyZodSchema(readMessageArgs)
+const ReplyMessageArgs = lazyZodSchema(() =>
+  z.strictObject({ messageId: z.string().min(1).max(256), body: z.string().min(1) })
+)
 
 export function botCliMailboxServer(
   runtime: OrcaRuntimeService,
@@ -35,11 +46,36 @@ export function botCliMailboxServer(
           required: ['messageId'],
           additionalProperties: false
         }
+      },
+      {
+        name: BOT_CLI_REPLY_TOOL,
+        description:
+          'Reply to one message this bot CLI session has read. Approval is required in Ask mode.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            messageId: { type: 'string', minLength: 1, maxLength: 256 },
+            body: { type: 'string', minLength: 1 }
+          },
+          required: ['messageId', 'body'],
+          additionalProperties: false
+        }
       }
     ]
   }))
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     try {
+      if (request.params.name === BOT_CLI_REPLY_TOOL) {
+        const { messageId, body } = ReplyMessageArgs.parse(request.params.arguments)
+        const result = await replyBotCliMessage(
+          runtime,
+          caller,
+          messageId,
+          body,
+          signal ? AbortSignal.any([signal, extra.signal]) : extra.signal
+        )
+        return { content: [{ type: 'text', text: JSON.stringify(result) }] }
+      }
       if (request.params.name !== BOT_CLI_READ_TOOL) {
         throw new Error('Unknown bot CLI tool')
       }
@@ -54,7 +90,9 @@ export function botCliMailboxServer(
     } catch (error) {
       return {
         isError: true,
-        content: [{ type: 'text', text: error instanceof Error ? error.message : 'Read refused' }]
+        content: [
+          { type: 'text', text: error instanceof Error ? error.message : 'Mailbox tool refused' }
+        ]
       }
     }
   })
