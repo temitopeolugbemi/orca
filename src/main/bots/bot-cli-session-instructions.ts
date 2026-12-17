@@ -16,6 +16,9 @@ import { claudeDiscoveryOptions } from '../claude/structured/launch/claude-disco
 export const BOT_CLI_MAIL_REPLY_INSTRUCTIONS =
   'For Orca mail in this CLI session, read each message with mcp__orca__read_message. ' +
   'Answer it with mcp__orca__reply_message using { "messageId": "<the message id>", "body": "<your answer>" }. ' +
+  'Answer every Slack delivery and every piece of agent mail by message id with that tool: nothing posts otherwise, including your final answer. ' +
+  'Each Slack delivery takes one reply, so put your complete answer in it rather than an acknowledgement first. ' +
+  "Deliveries from other connectors, such as GitHub, Linear and Discord, can't be answered from this session yet. The tool refuses them; do not retry. " +
   'Use that reply tool instead of running orca orchestration reply or orca bot reply in Bash, even if a mail hint shows those commands. ' +
   'In Ask mode the owner approves each reply; Full access uses the existing permission bypass. ' +
   'If the tool refuses the reply, report the refusal instead of using Bash to bypass it.'

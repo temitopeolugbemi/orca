@@ -227,7 +227,7 @@ it('refuses replies when the CLI lease moves after the mail read', async () => {
     sessionId: fixture.sessionId,
     expectedFence: record.lease.runtimeFence,
     probe: { outcome: 'exit-observed' },
-    now: Date.now()
+    now: 1_800_000_000_000
   })
   expect((await reply()).isError).toBe(true)
   expect(replies()).toEqual([])
@@ -242,7 +242,7 @@ it('refuses connector Home mail instead of bypassing the connector reply handler
     isError: true,
     content: [
       {
-        text: 'bot_cli_connector_reply_unavailable: connector.reply does not allow replies from a bot Home conversation.'
+        text: 'bot_cli_connector_reply_unavailable: Slack delivery has no reply outbox admission.'
       }
     ]
   })

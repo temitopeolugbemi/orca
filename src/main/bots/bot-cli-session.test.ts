@@ -118,6 +118,17 @@ it('writes CLI mail instructions naming the approved-per-reply MCP tool', async 
     'instead of running orca orchestration reply or orca bot reply in Bash'
   )
   expect(instructions).toContain('In Ask mode the owner approves each reply')
+  expect(instructions).toContain(
+    'Answer every Slack delivery and every piece of agent mail by message id'
+  )
+  expect(instructions).toContain('nothing posts otherwise, including your final answer')
+  expect(instructions).toContain(
+    'Each Slack delivery takes one reply, so put your complete answer in it'
+  )
+  expect(instructions).toContain(
+    "GitHub, Linear and Discord, can't be answered from this session yet"
+  )
+  expect(instructions).toContain('The tool refuses them; do not retry')
   expect(instructions).toContain('report the refusal instead of using Bash to bypass it')
 })
 

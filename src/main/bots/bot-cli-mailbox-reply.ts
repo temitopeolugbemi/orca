@@ -15,6 +15,7 @@ import {
   sessionMailTaker
 } from '../runtime/orchestration/db/messages/mail-taker'
 import { botCliStoredDelivery } from './bot-cli-home-delivery'
+import { replyBotCliConnectorMessage } from './bot-cli-connector-reply'
 
 export async function replyBotCliMessage(
   runtime: OrcaRuntimeService,
@@ -71,12 +72,14 @@ export async function replyBotCliMessage(
       )
     }
     if (botCliStoredDelivery(message)?.origin === 'connector') {
-      throw new Error(
-        'bot_cli_connector_reply_unavailable: connector.reply does not allow replies from a bot Home conversation.'
-      )
+      return botCliStoredDelivery(message)
     }
+    return null
   }
-  revalidate()
+  const delivery = revalidate()
+  if (delivery) {
+    return replyBotCliConnectorMessage(runtime, sessionId, messageId, delivery, body, revalidate)
+  }
   const orchestrationCaller = {
     ...resolveOrcaSessionParty(sessionId, db),
     sessionId,

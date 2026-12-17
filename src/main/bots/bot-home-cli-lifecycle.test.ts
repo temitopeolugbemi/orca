@@ -14,6 +14,11 @@ import * as identity from '../runtime/agent-session/ownership/agent-session-proc
 import type { MobileNotificationEvent } from '../runtime/push/notifications/runtime-mobile-notification-controller'
 import { runtimeBotChats } from './bot-chat-session'
 import { botCliStoredDelivery } from './bot-cli-home-delivery'
+import {
+  getQuestionTaker,
+  mailTakerKey,
+  sessionMailTaker
+} from '../runtime/orchestration/db/messages/mail-taker'
 
 vi.mock('../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -237,26 +242,40 @@ it('moves unread ended Home mail in order with sender stamps and acts-for while 
     })
     await settled(fixture.runtime.onPtyExit(PTY_ID, 0))
     await settled(home())
-    const moved = fixture.db
-      .getAllMessagesForHandle(`orca_session_id:${fixture.chatId}`)
-      .toReversed()
-    expect(moved.map((row) => row.id)).toEqual(unread.map((row) => row.id))
-    expect(moved).toEqual(
-      unread.map((row) => ({
-        ...row,
-        to_handle: `orca_session_id:${fixture.chatId}`,
-        delivered_at: expect.any(String),
-        whole_offer_operation_id: expect.any(String),
-        pointer_enter_pending: 0,
-        pointer_pty_id: null,
-        pointer_process_incarnation: null
-      }))
+    const moved = await settled(
+      vi.waitFor(() => {
+        const rows = fixture.db
+          .getAllMessagesForHandle(`orca_session_id:${fixture.chatId}`)
+          .toReversed()
+        expect(rows).toEqual(
+          unread.map((row) => ({
+            ...row,
+            to_handle: `orca_session_id:${fixture.chatId}`,
+            delivered_at: expect.any(String),
+            whole_offer_operation_id: expect.any(String),
+            pointer_enter_pending: 0,
+            pointer_pty_id: null,
+            pointer_process_incarnation: null
+          }))
+        )
+        return rows
+      })
     )
+    expect(moved.map((row) => row.id)).toEqual(unread.map((row) => row.id))
     expect(moved.map((row) => ({ sequence: row.sequence, from: row.from_handle }))).toEqual([
       { sequence: 2, from: 'orca:bot-home' },
       { sequence: 3, from: 'term_requester' }
     ])
-    expect(fixture.db.getBotRequest('msg_unread_request')).toEqual(request)
+    // Handing the moved question to Chat may already have made Chat its taker; the sender's record stays.
+    const after = fixture.db.getBotRequest('msg_unread_request')
+    expect({ ...after, taken_by: undefined, awaiting: undefined }).toEqual({
+      ...request,
+      taken_by: undefined,
+      awaiting: undefined
+    })
+    expect([null, mailTakerKey(sessionMailTaker(fixture.chatId))]).toContain(
+      getQuestionTaker(fixture.db, 'msg_unread_request')
+    )
     expect(fixture.db.getMessageById(read.id)).toMatchObject({
       to_handle: TERMINAL_HANDLE,
       read: 1

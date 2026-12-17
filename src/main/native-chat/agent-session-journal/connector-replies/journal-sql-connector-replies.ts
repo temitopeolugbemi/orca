@@ -68,13 +68,17 @@ export class JournalSqlConnectorReplies {
   }
 
   /** Fills rows with their outcomes, the first fill winning; whether any changed. */
-  async fillOutcomes(fills: readonly JournalConnectorReplyFill[]): Promise<boolean> {
+  async fillOutcomes(
+    fills: readonly JournalConnectorReplyFill[],
+    revalidate?: () => unknown
+  ): Promise<boolean> {
     if (this.db.readOnly || fills.length === 0) {
       return false
     }
-    const result = await this.db.serialize(LANE, (writer) =>
-      writer.maintain({ kind: 'connector-replies-fill', fills, now: Date.now() })
-    )
+    const result = await this.db.serialize(LANE, (writer) => {
+      revalidate?.()
+      return writer.maintain({ kind: 'connector-replies-fill', fills, now: Date.now() })
+    })
     return result === true
   }
 

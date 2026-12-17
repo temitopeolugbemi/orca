@@ -64,6 +64,7 @@ export class ConnectorReplyRecovery {
       chat: () => ReplyRecoveryChat | null
       /** Whether the chat still exists. */
       hasSession: (sessionId: string) => boolean
+      cliSession?: (sessionId: string) => { endedAt: number | null } | undefined
       /** Whether the chat is a bot's conversation, whose quiet marker means nothing to tell. */
       isBot: (sessionId: string) => boolean
       /** The chat's agent, which names it in the failure a source shows. */
@@ -125,6 +126,10 @@ export class ConnectorReplyRecovery {
   /** A request was admitted to this chat: its journal is watched from now on, subscribed before the
    *  first read, so a withdrawal, rejection or turn end while nothing else listens still settles it. */
   admitted(sessionId: string): void {
+    if (this.deps.cliSession?.(sessionId)) {
+      void this.settle(sessionId)
+      return
+    }
     const chat = this.deps.chat()
     if (chat) {
       this.watch(chat, sessionId)
@@ -166,6 +171,15 @@ export class ConnectorReplyRecovery {
     if (unfilled.length === 0) {
       this.unwatch(sessionId)
       this.deps.filled()
+      return
+    }
+    const cli = this.deps.cliSession?.(sessionId)
+    if (cli) {
+      if (cli.endedAt !== null) {
+        await this.fillEach(journal, unfilled, 'not_found')
+        this.deps.filled()
+      }
+      this.unwatch(sessionId)
       return
     }
     if (!this.deps.hasSession(sessionId)) {

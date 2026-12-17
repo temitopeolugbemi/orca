@@ -3,6 +3,7 @@ import { ExternalConversationSeam } from '../external-conversations/external-con
 import { DeliveryReceipts } from '../external-conversations/external-conversation-delivery-receipts'
 import { runtimeChatHost } from '../external-conversations/external-conversation-chat'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 import { runtimeBotConversations } from './bot-conversations'
 import type { botHomeFixture } from './bot-home.test-fixture'
 import type { ConnectorAsker } from '../../shared/connector-asker-contract'
@@ -24,18 +25,19 @@ export const ownerAsker: ConnectorAsker = {
 
 export function homeConnector(fixture: Fixture) {
   let folder = { id: 'w1', externalConversations: [] as ExternalConversationLink[] }
+  const store: ExternalConversationLinkStore = {
+    getRepos: () => [],
+    getAllWorktreeMeta: () => ({}),
+    getWorktreeMeta: () => undefined,
+    setWorktreeMeta: () => {},
+    getFolderWorkspaces: () => [folder],
+    getFolderWorkspace: () => folder,
+    updateFolderWorkspace: (_id, changes) => {
+      folder = { ...folder, ...changes }
+    }
+  }
   const seam = new ExternalConversationSeam({
-    store: {
-      getRepos: () => [],
-      getAllWorktreeMeta: () => ({}),
-      getWorktreeMeta: () => undefined,
-      setWorktreeMeta: () => {},
-      getFolderWorkspaces: () => [folder],
-      getFolderWorkspace: () => folder,
-      updateFolderWorkspace: (_id, changes) => {
-        folder = { ...folder, ...changes }
-      }
-    },
+    store,
     receipts: new DeliveryReceipts(() => fixture.db),
     onWorkspaceRemoved: () => () => {},
     onAgentPaneChange: () => () => {},
@@ -47,6 +49,8 @@ export function homeConnector(fixture: Fixture) {
   }
   return {
     seam,
+    store,
+    host,
     start: (asker = ownerAsker, id = 'connector-first') =>
       seam.start(host, CONNECTOR_KEY, id, {
         target: { kind: 'bot-chat', botId: fixture.bot.id },
