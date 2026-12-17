@@ -14,10 +14,16 @@ import * as daemon from './bot-cli-session-tools'
 import { ORCHESTRATION_CHECK_METHODS } from '../runtime/rpc/methods/orchestration/messaging/check-methods'
 import { proveBotCliSessionLease } from './bot-cli-session-lease'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
+import { getQuestionTaker } from '../runtime/orchestration/db/messages/mail-taker'
+import { forgetBotCliTurnInput } from './bot-cli-turn-input'
+import { RpcDispatcher } from '../runtime/rpc/dispatcher'
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 
 let fixture: Awaited<ReturnType<typeof botCliMailboxFixture>>
 beforeEach(async () => {
+  forgetBotCliTurnInput(PTY_ID)
   fixture = await botCliMailboxFixture()
+  vi.useFakeTimers({ fakeNodeBuiltins: true })
   const asker = await fixture.otherCli('term_requester')
   const livePane = fixture.runtime.getLiveTerminalPaneKey.bind(fixture.runtime)
   vi.spyOn(fixture.runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
@@ -25,10 +31,11 @@ beforeEach(async () => {
   )
 })
 afterEach(async () => {
+  vi.restoreAllMocks()
   await fixture?.close()
 })
 
-const reply = () => settled(fixture.reply('msg_home_ask', '7'))
+const reply = (id = 'msg_home_ask') => settled(fixture.reply(id, '7'))
 const replies = () =>
   fixture.db.getAllMessagesForHandle('term_requester').filter((row) => row.reply_to !== null)
 
@@ -59,14 +66,59 @@ it('keeps successful CLI mail reads across MCP connections for the same grant', 
   }
 })
 
-it('does not treat a terminal check as this CLI grants successful MCP read', async () => {
-  await homeAsk(fixture)
+it('answers ordinary mail read by a terminal check without an MCP receipt', async () => {
+  const message = fixture.db.insertMessage({
+    from: 'term_requester',
+    to: TERMINAL_HANDLE,
+    subject: 'Direct mail',
+    type: 'status',
+    body: 'Please confirm receipt',
+    deliveryContract: 'current_delivery'
+  })
   const check = ORCHESTRATION_CHECK_METHODS[0]!
   const read = await settled(
     check.handler(check.params.parse({ terminal: TERMINAL_HANDLE }), { runtime: fixture.runtime })
   )
-  expect(read).toMatchObject({ count: 1, messages: [{ id: 'msg_home_ask' }] })
+  expect(read).toMatchObject({ count: 1, messages: [{ id: message.id }] })
+  expect(fixture.db.getMessageById(message.id)?.read).toBe(1)
+  expect(getQuestionTaker(fixture.db, message.id)).toBeNull()
+  expect((await reply(message.id)).isError).not.toBe(true)
+  expect(replies()).toMatchObject([{ reply_to: message.id, body: '7' }])
+})
+
+it('answers a question read by this CLI session through orchestration check', async () => {
+  await homeAsk(fixture)
+  const dispatcher = new RpcDispatcher({
+    runtime: fixture.runtime,
+    methods: ORCHESTRATION_CHECK_METHODS
+  })
+  const read = await settled(
+    dispatcher.dispatch(
+      {
+        id: 'cli-check',
+        authToken: '',
+        method: 'orchestration.check',
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+        params: { terminal: TERMINAL_HANDLE },
+        orchestrationCompatibilityEvidence: { agentSessionId: fixture.sessionId }
+      },
+      { caller: { kind: 'local-cli' }, callerScope: { kind: 'owner' } }
+    )
+  )
+  expect(read, JSON.stringify(read)).toMatchObject({ ok: true, result: { count: 1 } })
+  expect(getQuestionTaker(fixture.db, 'msg_home_ask')).toBe(`session:${fixture.sessionId}`)
+  expect((await reply()).isError).not.toBe(true)
+  expect(replies()).toHaveLength(1)
+})
+
+it('refuses a question taken by a terminal reader instead of this CLI session', async () => {
+  await homeAsk(fixture)
+  const check = ORCHESTRATION_CHECK_METHODS[0]!
+  await settled(
+    check.handler(check.params.parse({ terminal: TERMINAL_HANDLE }), { runtime: fixture.runtime })
+  )
   expect(fixture.db.getMessageById('msg_home_ask')?.read).toBe(1)
+  expect(getQuestionTaker(fixture.db, 'msg_home_ask')).toBe(`terminal:${TERMINAL_HANDLE}`)
   expect(await reply()).toMatchObject({
     isError: true,
     content: [
@@ -76,7 +128,7 @@ it('does not treat a terminal check as this CLI grants successful MCP read', asy
   expect(replies()).toEqual([])
 })
 
-it('does not authorize a reply when the MCP read fails after consuming mail', async () => {
+it('answers mail when the MCP read fails after consuming it', async () => {
   await homeAsk(fixture)
   const report = vi
     .spyOn(receipts, 'withReportItems')
@@ -90,8 +142,25 @@ it('does not authorize a reply when the MCP read fails after consuming mail', as
     report.mockRestore()
   }
   expect(fixture.db.getMessageById('msg_home_ask')?.read).toBe(1)
-  expect((await reply()).isError).toBe(true)
-  expect(replies()).toEqual([])
+  expect((await reply()).isError).not.toBe(true)
+  expect(replies()).toHaveLength(1)
+})
+
+it('replies after a runtime restart to mail read before the restart', async () => {
+  await readAsk()
+  const restarted = await fixture.restart()
+  vi.spyOn(restarted.runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
+    fixture.runtime.getLiveTerminalPaneKey(handle)
+  )
+  expect(restarted.runtime).not.toBe(fixture.runtime)
+  expect(await settled(restarted.read('msg_home_ask'))).toMatchObject({
+    isError: true,
+    content: [{ text: 'bot_cli_delivery_already_checked' }]
+  })
+  const answer = await settled(restarted.reply('msg_home_ask', '7'))
+  expect(answer.isError, JSON.stringify(answer)).not.toBe(true)
+  expect(replies()).toHaveLength(1)
+  expect(fixture.db.getBotRequestOutcome('msg_home_ask')).toBe('answered')
 })
 
 it('revalidates every captured CLI caller field after the session read awaits', async () => {

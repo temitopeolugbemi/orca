@@ -9,7 +9,11 @@ import {
   type OrchestrationReplyContext
 } from '../runtime/rpc/methods/orchestration/messaging/reply-method'
 import { botSessionRecord } from './bot-session-record'
-import { botCliMessageWasRead } from './bot-cli-mailbox-read'
+import {
+  getQuestionTaker,
+  mailTakerKey,
+  sessionMailTaker
+} from '../runtime/orchestration/db/messages/mail-taker'
 import { botCliStoredDelivery } from './bot-cli-home-delivery'
 
 export async function replyBotCliMessage(
@@ -60,10 +64,8 @@ export async function replyBotCliMessage(
     ) {
       throw new Error('bot_cli_delivery_not_addressed')
     }
-    if (
-      !message.read ||
-      !botCliMessageWasRead(runtime, identity, messageId, record.lease.runtimeFence)
-    ) {
+    const taker = getQuestionTaker(db, messageId)
+    if (!message.read || (taker !== null && taker !== mailTakerKey(sessionMailTaker(sessionId)))) {
       throw new Error(
         'bot_cli_delivery_not_read: Read this message with mcp__orca__read_message first.'
       )

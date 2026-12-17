@@ -3,15 +3,19 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { botCliInputFixture, PTY_ID } from './bot-cli-input.test-fixture'
 import { capturedClaudeScreen } from './bot-cli-claude-2.1.337.test-fixture'
 import type { MobileNotificationEvent } from '../runtime/push/notifications/runtime-mobile-notification-controller'
+import { createPtyWriteInput } from '../ipc/pty/ipc/write-input'
+import { forgetBotCliTurnInput } from './bot-cli-turn-input'
 
 let fixture: Awaited<ReturnType<typeof botCliInputFixture>>
 let events: MobileNotificationEvent[]
 beforeEach(async () => {
+  forgetBotCliTurnInput(PTY_ID)
   fixture = await botCliInputFixture()
   events = []
   fixture.runtime.onNotificationDispatched((event) => events.push(event))
 })
 afterEach(async () => {
+  vi.restoreAllMocks()
   await fixture?.close()
 })
 
@@ -21,6 +25,16 @@ it('recognises the captured Claude 2.1.337 idle composer', async () => {
   fixture.runtime.botCliAlerts.watch(PTY_ID)
   await vi.advanceTimersByTimeAsync(300_000)
   expect(events).toEqual([])
+  const input = createPtyWriteInput({ runtime: fixture.runtime })
+  expect(
+    await input.writePtyInput({
+      id: PTY_ID,
+      data: 'Try "fix typecheck errors"',
+      inputKind: 'driving'
+    })
+  ).toBe(true)
+  await fixture.screen(capturedClaudeScreen('idle').replace('\x1b[2m', '').replace('\x1b[22m', ''))
+  expect(fixture.runtime.readBotCliInputHold(PTY_ID)).toBe('prompt')
 })
 
 async function dialogAlerts(kind: 'mcp' | 'permission') {

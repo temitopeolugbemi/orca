@@ -94,16 +94,19 @@ export function applyAgentWorkspaceTrustToSpawn(
     connectionId: args.connectionId,
     codexHome: args.codexHome
   }
-  return applyAgentWorkspaceTrust(preset, workspacePath, context).then(async (fields) => {
-    if (fields.agentWorkspaceTrust) {
-      args.spawnOptions.agentWorkspaceTrust = fields.agentWorkspaceTrust
-    }
-    if (preset === 'claude' && !args.connectionId) {
-      for (const directory of args.additionalDirectories ?? []) {
-        await applyAgentWorkspaceTrust(preset, directory, context)
+  const directories = [
+    workspacePath,
+    ...(preset === 'claude' && !args.connectionId ? (args.additionalDirectories ?? []) : [])
+  ]
+  const trustDirectories = async (): Promise<void> => {
+    for (const [index, directory] of directories.entries()) {
+      const fields = await applyAgentWorkspaceTrust(preset, directory, context)
+      if (index === 0 && fields.agentWorkspaceTrust) {
+        args.spawnOptions.agentWorkspaceTrust = fields.agentWorkspaceTrust
       }
     }
-  })
+  }
+  return trustDirectories()
 }
 
 /** Read-only Codex chats need explicit folder trust to load .codex config. */

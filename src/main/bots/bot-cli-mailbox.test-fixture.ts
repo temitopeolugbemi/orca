@@ -11,6 +11,7 @@ import { claudeInputScreen } from './bot-cli-input-screen.test-fixture'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { forgetBotCliTurnInput } from './bot-cli-turn-input'
 import { PTY_ID } from './bot-cli-input.test-fixture'
+import { createRuntime } from '../runtime/orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 
 const realSetTimeout = globalThis.setTimeout
 
@@ -47,6 +48,11 @@ export async function botCliMailboxFixture(options: { initialPrompt?: boolean } 
     daemonInstance: 'daemon-fixture'
   }
   const identity = caller
+  const restarts: {
+    runtime: typeof fixture.runtime
+    client: Client
+    server: ReturnType<typeof botCliMailboxServer>
+  }[] = []
   const server = botCliMailboxServer(fixture.runtime, () => caller)
   const client = new Client({ name: 'bot-cli-mailbox-fixture', version: '1' })
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
@@ -80,6 +86,26 @@ export async function botCliMailboxFixture(options: { initialPrompt?: boolean } 
       client.callTool({ name: 'read_message', arguments: { messageId } }),
     reply: (messageId: string, body: string) =>
       client.callTool({ name: 'reply_message', arguments: { messageId, body } }),
+    async restart() {
+      fixture.runtime.stopBotCliHomeLifecycle()
+      fixture.runtime.botCliAlerts.dispose()
+      const { runtime } = await createRuntime(fixture.db, { restartOf: fixture.runtime })
+      vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
+      const server = botCliMailboxServer(runtime, () => caller)
+      const client = new Client({ name: 'restarted-bot-cli-mailbox-fixture', version: '1' })
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+      await server.connect(serverTransport)
+      await client.connect(clientTransport)
+      restarts.push({ runtime, client, server })
+      return {
+        runtime,
+        client,
+        read: (messageId: string) =>
+          client.callTool({ name: 'read_message', arguments: { messageId } }),
+        reply: (messageId: string, body: string) =>
+          client.callTool({ name: 'reply_message', arguments: { messageId, body } })
+      }
+    },
     async otherCli(terminal = 'term_other_bot_cli') {
       const sessionId = randomUUID()
       const now = Date.now()
@@ -112,6 +138,12 @@ export async function botCliMailboxFixture(options: { initialPrompt?: boolean } 
       return other
     },
     async close() {
+      for (const restarted of restarts) {
+        restarted.runtime.stopBotCliHomeLifecycle()
+        restarted.runtime.botCliAlerts.dispose()
+        await restarted.client.close()
+        await restarted.server.close()
+      }
       fixture.runtime.stopBotCliHomeLifecycle()
       await client.close()
       await server.close()

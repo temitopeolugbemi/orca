@@ -19,6 +19,9 @@ import { showsClaudeDialog } from '../wait/claude-open-dialog-hold'
 import { findTerminalWaitBlockedSignal } from '../../agent-state-rules/blocked-text-layer'
 import { CLAUDE_COMPOSER_PROMPT } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { COMPOSER_FRAME_LINE } from '../../../../shared/terminal/input/terminal-composer-draft'
+import { botCliMailboxNotice } from '../../../../shared/bots/bot-cli-mailbox-tool'
+import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import { MAILBOX_POINTER_WRITE_ATTEMPTED } from '../../orchestration/db/messages/mailbox-pointer-enter-state'
 
 export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithBotCliAlerts {
   readBotCliInputHold(ptyId: string): 'prompt' | null {
@@ -56,15 +59,16 @@ export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithBotCliAl
     ) {
       return 'prompt'
     }
-    return this.readBotCliComposerHold(ptyId)
+    return this.readBotCliComposerHold(ptyId, true)
   }
 
-  protected readBotCliComposerHold(ptyId: string): 'prompt' | null {
+  protected readBotCliComposerHold(ptyId: string, requireEmpty = false): 'prompt' | null {
     const screen = this.readCurrentTrustedScreen(ptyId)
     const context =
       this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext() ??
       this.readCurrentProviderVisibleState(ptyId)?.composerContext ??
       null
+    const draft = readRecognizedAgentComposerDraftFromContext(context, 'claude', false)
     if (
       !screen ||
       !context ||
@@ -76,9 +80,31 @@ export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithBotCliAl
       showsClaudeDialog(screen.lines) ||
       findTerminalWaitBlockedSignal(screen.lines.join('\n').toLowerCase(), { wholeText: true }) !==
         null ||
-      readRecognizedAgentComposerDraftFromContext(context, 'claude', false) === null
+      draft === null
     ) {
       return 'prompt'
+    }
+    if (requireEmpty && draft) {
+      const cli = botCliSessionForPty(ptyId)?.cli
+      const incarnation = cli && this.getTerminalProcessIncarnation(cli.terminal)
+      const pending =
+        cli && incarnation
+          ? this.getExistingOrchestrationDb()
+              ?.getPendingMailboxPointerMessages(cli.terminal)
+              .filter(
+                (message) =>
+                  message.pointer_pty_id === ptyId &&
+                  message.pointer_process_incarnation === incarnation &&
+                  (message.pointer_enter_pending ?? 0) >= MAILBOX_POINTER_WRITE_ATTEMPTED
+              )
+          : undefined
+      // Only Orca's staged pointer may receive Enter while the composer contains text.
+      if (
+        !pending?.length ||
+        !isHeldAgentPromptDraft(draft, botCliMailboxNotice(pending.map(({ id }) => id)), 0)
+      ) {
+        return 'prompt'
+      }
     }
     return null
   }

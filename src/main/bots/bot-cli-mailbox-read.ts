@@ -13,27 +13,6 @@ import {
 } from '../runtime/rpc/methods/orchestration/messaging/mailbox-message-receipt'
 import { botSessionRecord } from './bot-session-record'
 
-const checkedMessages = new WeakMap<OrcaRuntimeService, Map<string, string>>()
-
-function readIdentity(identity: BotCliToolCaller, fence: number): string {
-  return JSON.stringify([
-    identity.botId,
-    identity.sessionId,
-    identity.grantKey,
-    identity.daemonInstance,
-    fence
-  ])
-}
-
-export function botCliMessageWasRead(
-  runtime: OrcaRuntimeService,
-  identity: BotCliToolCaller,
-  messageId: string,
-  fence: number
-): boolean {
-  return checkedMessages.get(runtime)?.get(messageId) === readIdentity(identity, fence)
-}
-
 export async function readBotCliMessage(
   runtime: OrcaRuntimeService,
   caller: () => BotCliToolCaller | null,
@@ -112,14 +91,7 @@ export async function readBotCliMessage(
         })
       }
     })
-    const response = await withReportItems(runtime, db, result)
-    let checked = checkedMessages.get(runtime)
-    if (!checked) {
-      checked = new Map()
-      checkedMessages.set(runtime, checked)
-    }
-    checked.set(messageId, readIdentity(identity, record.lease.runtimeFence))
-    return response
+    return await withReportItems(runtime, db, result)
   } finally {
     reconciliation.dispose()
   }

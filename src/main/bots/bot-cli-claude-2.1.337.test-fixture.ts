@@ -11,7 +11,7 @@ export const CLAUDE_2_1_337_SCREENS = {
   idle: [
     ...HEADER,
     RULE,
-    '❯\u00a0Try "fix typecheck errors"',
+    '❯\u00a0\x1b[2mTry "fix typecheck errors"\x1b[22m',
     RULE,
     '  ⏸ manual mode on · ← 1 agent'
   ],
