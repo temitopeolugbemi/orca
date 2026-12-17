@@ -25,7 +25,7 @@ import { resolveAgentStartupPlanInputs } from '../../shared/agent-launch/startup
 import { resolveAgentLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command'
 import * as profilePaths from '../orca-profiles/profile-storage-paths'
 import * as processIdentity from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
-import { partialRuntimeStore } from '../runtime/construction/test-context/runtime-store-partial-fixture'
+import { botCliHomeProfile } from './bot-cli-home-profile.test-fixture'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { botCliSessionDaemonFixture } from './bot-cli-session-daemon.test-fixture'
@@ -35,7 +35,7 @@ import { resolveTerminalPresentation } from '../runtime/terminal/launch/terminal
 import type { RuntimeNotifier } from '../runtime/client/events/runtime-notifier-contract'
 
 export async function botCliSessionFixture(
-  options: { reveal?: RuntimeNotifier['revealTerminalSession'] } = {}
+  options: { reveal?: RuntimeNotifier['revealTerminalSession']; homeStore?: boolean } = {}
 ) {
   vi.stubEnv('NO_PROXY', undefined)
   vi.stubEnv('no_proxy', undefined)
@@ -49,17 +49,18 @@ export async function botCliSessionFixture(
   await mkdir(folder)
   await writeBotToolServers(folder, [{ name: 'orca-notes', command: 'node', args: ['notes.mjs'] }])
   let store = await openTestAgentSessionRecordStore(root)
-  const runtime = new OrcaRuntimeService()
   const settings = {
     agentWorkspaceTrustEnabled: false,
     terminalInlineImages: false,
     terminalWindowsShell: 'powershell'
   } as GlobalSettings
   const repos: Repo[] = []
-  vi.spyOn(runtime, 'requireStore').mockReturnValue(partialRuntimeStore({ getRepos: () => repos }))
+  const bot = makeTestBot({ agent: 'claude', permissionMode: undefined })
+  const profile = botCliHomeProfile(bot, settings, repos)
+  let runtime = new OrcaRuntimeService(options.homeStore ? profile : undefined)
+  vi.spyOn(runtime, 'requireStore').mockReturnValue(profile)
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
   vi.spyOn(processIdentity, 'readProcessStartTimeMs').mockResolvedValue(1796590000000)
-  const bot = makeTestBot({ agent: 'claude', permissionMode: undefined })
   const accountHome = join(root, 'selected-account')
   await mkdir(accountHome)
   const accountConfig = join(accountHome, '.claude.json')
@@ -257,21 +258,34 @@ export async function botCliSessionFixture(
       return daemon.grants
     },
     exitPty: daemon.exitPty,
-    async restart() {
+    async restart(options: { runtime?: boolean } = {}) {
+      setStructuredAgentSessionHost(null)
+      if (options.runtime) {
+        runtime.stopBotCliHomeLifecycle()
+        runtime.botCliAlerts.dispose()
+        runtime = new OrcaRuntimeService(profile)
+        vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
+      }
       daemon.restart()
       await closeTestAgentSessionDatabase(root)
       store = await openTestAgentSessionRecordStore(root)
       installed.deps.store = store
+      setStructuredAgentSessionHost(installed)
       return createRestartReconciler({
         store,
         probe: async () => ({ outcome: 'indeterminate', reason: 'No native transport' }),
         now: Date.now
       })
     },
-    runtime,
-    context,
+    get runtime() {
+      return runtime
+    },
+    get context() {
+      return { ...context, runtime }
+    },
     launches,
     async close() {
+      runtime.stopBotCliHomeLifecycle()
       runtime.botCliAlerts.dispose()
       daemon.close()
       setStructuredAgentSessionHost(null)

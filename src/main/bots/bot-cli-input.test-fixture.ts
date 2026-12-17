@@ -47,6 +47,7 @@ import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 import { runWithActiveRpcContext } from '../runtime/rpc/callers/active-call'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { forgetBotCliTurnInput } from './bot-cli-turn-input'
+import * as profilePaths from '../orca-profiles/profile-storage-paths'
 
 vi.mock('electron', () => ({
   app: { getPath: () => tmpdir(), isPackaged: false },
@@ -70,6 +71,7 @@ export async function botCliInputFixture(
   } = {}
 ) {
   const root = await mkdtemp(join(tmpdir(), 'bot-cli-input-'))
+  vi.spyOn(profilePaths, 'getProfileUserDataPath').mockReturnValue(root)
   const store = options.host?.deps.store ?? (await openTestAgentSessionRecordStore(root))
   const sessionId = randomUUID()
   const now = Date.now()
@@ -275,6 +277,7 @@ export async function botCliInputFixture(
     },
     async close() {
       forgetBotCliTurnInput(PTY_ID)
+      runtime.stopBotCliHomeLifecycle()
       runtime.botCliAlerts.dispose()
       vi.clearAllTimers()
       vi.useRealTimers()

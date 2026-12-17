@@ -1,6 +1,7 @@
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botHomeMailbox } from './bot-home-mailbox'
 import { runLifecycleWriteTransaction } from '../runtime/orchestration/db/lifecycle-write-transaction-runner'
+import { botSessionRecord } from './bot-session-record'
 
 // Home switches queued across a host restart belong to the next phase.
 const pending = new WeakMap<OrcaRuntimeService, Map<string, Set<string>>>()
@@ -25,15 +26,23 @@ export function rememberBotHomeMail(
 
 /** A pointer carries no content. Unread mail still behind it can follow Home without a second insert. */
 export function rehomeBotMail(runtime: OrcaRuntimeService, botId: string, sessionId: string): void {
-  const ids = pending.get(runtime)?.get(botId)
-  if (!ids?.size) {
+  const home = runtime.bots.list().find((bot) => bot.id === botId)?.home
+  const source = home?.kind === 'cli' ? botSessionRecord(home.sessionId) : null
+  if (!source?.cli || source.cli.endedAt === null) {
     return
   }
   const db = runtime.getOrchestrationDb()
+  const ids = pending.get(runtime)?.get(botId) ?? new Set<string>()
+  for (const row of db.getAllMessagesForHandle(source.cli.terminal, -1)) {
+    ids.add(row.id)
+  }
   const to = botHomeMailbox(sessionId)
   const moved = runLifecycleWriteTransaction(db.db, 'bot_home_mail', () => {
     const messages = [...ids].flatMap((id) => {
       const row = db.getMessageById(id)
+      if (row && row.to_handle !== source.cli!.terminal) {
+        return []
+      }
       if (!row || row.read) {
         ids.delete(id)
         return []

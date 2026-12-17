@@ -9,6 +9,8 @@ import { isMailboxPointer } from '../runtime/orchestration/mailbox/terminal-poin
 import { switchBotHome } from './bot-home-routing'
 import { botCliStoredDelivery } from './bot-cli-home-delivery'
 import { runtimeBotChats } from './bot-chat-session'
+import { forgetBotCliTurnInput } from './bot-cli-turn-input'
+import { settled } from './bot-cli-mailbox.test-fixture'
 
 vi.mock('node:timers/promises', async (load) => {
   const timers = await load<{ default: typeof Timers }>()
@@ -20,6 +22,7 @@ vi.mock('node:timers/promises', async (load) => {
 })
 let fixture: Awaited<ReturnType<typeof botHomeFixture>>
 beforeEach(async () => {
+  forgetBotCliTurnInput(PTY_ID)
   fixture = await botHomeFixture()
 })
 afterEach(async () => {
@@ -139,7 +142,8 @@ it('moves held CLI Home mail to a new Home without reinserting its message', asy
   await fixture.screen(PERMISSION_SCREEN)
   await homeAutomation(fixture)
   const id = mail()[0]!.id
-  await switchBotHome(fixture.context, fixture.bot.id, { kind: 'chat', sessionId: fixture.chatId })
+  await settled(fixture.runtime.onPtyExit(PTY_ID, 0))
+  await settled(runtimeBotChats(fixture.runtime).ensureHome(fixture.bot.id, 'owner'))
   expect(mail()).toEqual([])
   expect(fixture.db.getMessageById(id)?.to_handle).toBe(`orca_session_id:${fixture.chatId}`)
   expect(
@@ -180,15 +184,12 @@ it('moves unread pointer mail once and leaves consumed mail at its reader', asyn
   await pointerDelivered()
   const id = mail()[0]!.id
   expect(mail()[0]?.read).toBe(0)
-  await switchBotHome(fixture.context, fixture.bot.id, { kind: 'chat', sessionId: fixture.chatId })
-  expect(mail()).toEqual([])
+  const read = fixture.message()
+  fixture.db.markAsRead([read.id], { kind: 'session', sessionId: fixture.sessionId })
+  await settled(fixture.runtime.onPtyExit(PTY_ID, 0))
+  await settled(runtimeBotChats(fixture.runtime).ensureHome(fixture.bot.id, 'owner'))
+  expect(mail().map((row) => row.id)).toEqual([read.id])
   expect(fixture.db.getMessageById(id)?.to_handle).toBe(`orca_session_id:${fixture.chatId}`)
-  fixture.db.markAsRead([id], { kind: 'session', sessionId: fixture.chatId })
-  await switchBotHome(fixture.context, fixture.bot.id, {
-    kind: 'cli',
-    sessionId: fixture.sessionId
-  })
-  expect(mail()).toEqual([])
   expect(
     fixture.db.getAllMessagesForHandle(`orca_session_id:${fixture.chatId}`).map((row) => row.id)
   ).toEqual([id])

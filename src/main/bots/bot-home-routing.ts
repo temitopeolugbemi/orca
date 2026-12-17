@@ -8,6 +8,8 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { assertBotCliSessionOwner } from './bot-cli-session-access'
 import { InvalidArgumentError, type RpcContext } from '../runtime/rpc/core'
 import { rehomeBotMail } from './bot-home-mail-routing'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { runtimeBotChats } from './bot-chat-session'
 
 const queues = new WeakMap<OrcaRuntimeService, Map<string, Promise<void>>>()
 const switches = new WeakMap<OrcaRuntimeService, Map<string, Promise<unknown>>>()
@@ -92,8 +94,7 @@ export async function routeBotHome<T>(
 export function switchBotHome(context: RpcContext, botId: string, home: BotHomeSession) {
   assertBotCliSessionOwner(context)
   const { runtime } = context
-  const key = `${botId}:owner`
-  const pending = runKeyedSerializedOperation(state(queues, runtime), key, async () => {
+  return changeOwnerHome(runtime, botId, async () => {
     const host = await requireStructuredHost(runtime)
     const bot = requireHomeBot(runtime, botId)
     const record = host.deps.store.getRecord(home.sessionId)
@@ -113,9 +114,39 @@ export function switchBotHome(context: RpcContext, botId: string, home: BotHomeS
       throw new InvalidArgumentError('Home must be an existing session of this bot.')
     }
     await runtime.bots.setHomeSession(botId, home)
-    rehomeBotMail(runtime, botId, home.sessionId)
     return home
   })
+}
+
+export function revertEndedBotCliHome(runtime: OrcaRuntimeService, ended: AgentSessionRecord) {
+  const botId = ended.cli!.botId
+  return changeOwnerHome(runtime, botId, async () => {
+    const host = await requireStructuredHost(runtime)
+    const record = host.deps.store.getRecord(ended.sessionId)
+    const bot = runtime.bots.list().find((entry) => entry.id === botId)
+    if (
+      !bot ||
+      bot.shareViewer ||
+      bot.home?.kind !== 'cli' ||
+      bot.home.sessionId !== ended.sessionId ||
+      !record?.cli ||
+      record.cli.endedAt === null
+    ) {
+      return
+    }
+    const home: BotHomeSession = {
+      kind: 'chat',
+      sessionId: await runtimeBotChats(runtime).ensure(botId, 'owner')
+    }
+    rehomeBotMail(runtime, botId, home.sessionId)
+    await runtime.bots.setHomeSession(botId, home)
+    runtime.notifyBotCliHomeEnded(bot.name, record)
+  })
+}
+
+function changeOwnerHome<T>(runtime: OrcaRuntimeService, botId: string, work: () => Promise<T>) {
+  const key = `${botId}:owner`
+  const pending = runKeyedSerializedOperation(state(queues, runtime), key, work)
   state(switches, runtime).set(key, pending)
   const clear = () => {
     if (state(switches, runtime).get(key) === pending) {

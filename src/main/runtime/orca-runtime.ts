@@ -66,6 +66,7 @@ import { structuredAgentSessionHostTabId } from '../../shared/agent-session/view
 import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
 import { watchPairedServerAskListening } from './orchestration/federation/paired-server-asks/paired-server-ask-listening'
 import { publishEveryonesActivityMarkChanges } from './client/activity-marks/teammate-activity-marks'
+import { watchBotCliHomeEnds } from '../bots/bot-cli-home-lifecycle'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
@@ -198,6 +199,9 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
   findWorkspaceReferences(params: RuntimeReferenceFindParams) {
     return this.references.find(params)
   }
+
+  // A runtime without a store has no bots, so no CLI Home to restore.
+  readonly stopBotCliHomeLifecycle = this.store ? watchBotCliHomeEnds(this) : () => {}
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithClosedTabReopen>) {
     super(...args)

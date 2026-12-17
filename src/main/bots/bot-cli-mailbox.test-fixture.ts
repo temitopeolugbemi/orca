@@ -67,6 +67,9 @@ export async function botCliMailboxFixture(options: { initialPrompt?: boolean } 
   }
   return {
     ...fixture,
+    get bot() {
+      return fixture.bot
+    },
     client,
     identity,
     prompt,
@@ -109,6 +112,7 @@ export async function botCliMailboxFixture(options: { initialPrompt?: boolean } 
       return other
     },
     async close() {
+      fixture.runtime.stopBotCliHomeLifecycle()
       await client.close()
       await server.close()
       await settled(fixture.runtime.onPtyExit(PTY_ID, 0))

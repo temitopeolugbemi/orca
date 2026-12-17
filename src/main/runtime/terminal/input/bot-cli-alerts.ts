@@ -10,11 +10,16 @@ import type { AgentHookEventPayload } from '../../../../shared/agent-hook-listen
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import { showsClaudeDialog } from '../wait/claude-open-dialog-hold'
 import { observeBotCliTurn, forgetBotCliTurnInput } from '../../../bots/bot-cli-turn-input'
+import { endBotCliSession } from '../../../bots/bot-cli-session-lease'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { FOREGROUND_COMMAND_READS } from '../../../../shared/terminal/pty/foreground/foreground-command-settle'
 
 export abstract class OrcaRuntimeWithBotCliAlerts extends OrcaRuntimeWithTitlelessPaneAgentIdentity {
   readonly botCliApprovals = new BotCliSessionApprovals()
   private readonly botCliDeliveryMessages = new Map<string, Set<string>>()
   private readonly endedBotCliPtys = new Set<string>()
+  private readonly botCliExitChecks = new Map<string, object>()
   protected abstract readBotCliComposerHold(ptyId: string): 'prompt' | null
 
   readonly botCliAlerts = new BotCliSessionAlerts({
@@ -51,10 +56,18 @@ export abstract class OrcaRuntimeWithBotCliAlerts extends OrcaRuntimeWithTitlele
     }
     const ptyId = record.cli.ptyId
     if (event.hookEventName === 'SessionEnd') {
+      if (event.agentPresence?.ended === true && !event.toolAgentId) {
+        void this.confirmBotCliSessionEnd(record).catch((error: unknown) =>
+          console.warn('[bots] Could not confirm the Claude CLI session end:', error)
+        )
+      } else {
+        this.botCliExitChecks.delete(record.sessionId)
+      }
       this.endedBotCliPtys.add(ptyId)
       this.botCliAlerts.stop(ptyId)
       this.botCliDeliveryMessages.delete(ptyId)
     } else {
+      this.botCliExitChecks.delete(record.sessionId)
       this.botCliAlerts.watch(ptyId)
       if (!event.toolAgentId) {
         if (event.hookEventName === 'UserPromptSubmit') {
@@ -65,6 +78,58 @@ export abstract class OrcaRuntimeWithBotCliAlerts extends OrcaRuntimeWithTitlele
         }
       }
     }
+  }
+
+  private async confirmBotCliSessionEnd(record: AgentSessionRecord): Promise<void> {
+    const store = getStructuredAgentSessionHost()?.deps.store
+    if (!store || record.cli?.endedAt !== null || this.botCliExitChecks.has(record.sessionId)) {
+      return
+    }
+    const check = {}
+    this.botCliExitChecks.set(record.sessionId, check)
+    try {
+      // SessionEnd runs before Claude exits; use the existing shell-return settling window.
+      for (const delay of [
+        FOREGROUND_COMMAND_READS.settleMs,
+        ...FOREGROUND_COMMAND_READS.retryDelaysMs
+      ]) {
+        await new Promise<void>((resolve) => setTimeout(resolve, delay).unref())
+        if (this.botCliExitChecks.get(record.sessionId) !== check) {
+          return
+        }
+        if ((await this.readLaunchedAgentForeground(record.cli.ptyId, 'claude')) !== 'shell') {
+          continue
+        }
+        const current = store.getRecord(record.sessionId)
+        if (
+          this.botCliExitChecks.get(record.sessionId) !== check ||
+          getStructuredAgentSessionHost()?.deps.store !== store ||
+          current?.cli?.endedAt !== null ||
+          current.lease.runtimeFence !== record.lease.runtimeFence
+        ) {
+          return
+        }
+        await endBotCliSession(store, current, { outcome: 'exit-observed' })
+        return
+      }
+    } finally {
+      if (this.botCliExitChecks.get(record.sessionId) === check) {
+        this.botCliExitChecks.delete(record.sessionId)
+      }
+    }
+  }
+
+  notifyBotCliHomeEnded(botName: string, record: AgentSessionRecord): void {
+    this.mobileNotifications.dispatchOwnerNotice(
+      {
+        id: `bot-cli:${record.sessionId}:home-ended:${record.cli!.endedAt}`,
+        dismissible: true,
+        title: `${botName}: CLI Home ended`,
+        body: 'Home is back to Chat.',
+        worktreeId: record.location.workspaceId
+      },
+      this.store?.getSettings().notifications
+    )
   }
 
   observeBotCliPane(change: AgentPaneChange): void {

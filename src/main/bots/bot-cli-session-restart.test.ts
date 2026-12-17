@@ -15,12 +15,18 @@ import { ORCHESTRATION_CALLER_METHODS } from '../runtime/rpc/methods/orchestrati
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { writeBotToolServers } from './bot-tools-file'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
+import { switchBotHome } from './bot-home-routing'
+import { runtimeBotChats } from './bot-chat-session'
+import { forgetBotCliTurnInput } from './bot-cli-turn-input'
+import { PTY_ID } from './bot-cli-input.test-fixture'
 
 let fixture: Awaited<ReturnType<typeof botCliSessionFixture>>
 beforeEach(async () => {
+  forgetBotCliTurnInput(PTY_ID)
   fixture = await botCliSessionFixture()
 })
 afterEach(async () => {
+  vi.restoreAllMocks()
   await fixture?.close()
 })
 
@@ -48,6 +54,38 @@ async function callerShow(env: Record<string, string>) {
     db.close()
   }
 }
+
+it('routes new Home mail to the adopted CLI session after a runtime restart', async () => {
+  await fixture.close()
+  fixture = await botCliSessionFixture({ homeStore: true })
+  const launched = await launchBotCliSession(fixture.context, fixture.bot.id)
+  await switchBotHome(fixture.context, fixture.bot.id, {
+    kind: 'cli',
+    sessionId: launched.sessionId
+  })
+  const before = fixture.runtime
+  const restart = await fixture.restart({ runtime: true })
+  expect(fixture.runtime).not.toBe(before)
+  expect(await restart()).toBeNull()
+  expect(fixture.store.getRecord(launched.sessionId)).toMatchObject({
+    lease: { claimStatus: 'live', unreconciled: false },
+    cli: { endedAt: null }
+  })
+  const db = new OrchestrationDb(':memory:')
+  vi.spyOn(fixture.runtime, 'getOrchestrationDb').mockReturnValue(db)
+  try {
+    await expect(
+      runtimeBotChats(fixture.runtime).sendToChat(fixture.bot.id, 'owner', 'Mail after restart')
+    ).resolves.toMatchObject({ sessionId: launched.sessionId })
+    expect(fixture.bot.home).toEqual({ kind: 'cli', sessionId: launched.sessionId })
+    expect(db.getAllMessagesForHandle(launched.terminal)).toMatchObject([
+      { from_handle: 'orca:bot-home', body: 'Mail after restart', read: 0 }
+    ])
+    expect(db.getAllMessagesForHandle(`orca_session_id:${fixture.bot.chatSessionId}`)).toEqual([])
+  } finally {
+    db.close()
+  }
+})
 
 it('restores tools lease and caller identity for a surviving CLI process', async () => {
   await writeBotToolServers(fixture.folder, [
@@ -280,7 +318,7 @@ it('rejects absence reported by a replacement daemon during reconciliation', asy
 
 it('records the end of a CLI launch interrupted before reserving its lease', async () => {
   const sessionId = randomUUID()
-  const now = Date.now()
+  const now = 1_796_590_000_000
   await fixture.store.founding.commit({
     sessionId,
     location: {
