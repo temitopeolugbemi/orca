@@ -217,6 +217,21 @@ export function releaseJournalConnectorClaim(
   )
 }
 
+/** Unread CLI mail is handed to Chat; its admission will own these keys. Claimed replies stay owned. */
+export function releaseJournalConnectorDeliveries(
+  db: Database.Database,
+  sessionId: string,
+  keys: readonly JournalConnectorReplyKey[]
+): number {
+  const release = db.prepare(`DELETE FROM journal_connector_replies
+    WHERE session_id=? AND account=? AND delivery_id=? AND outcome IS NULL AND claim_message_id IS NULL`)
+  let released = 0
+  for (const key of keys) {
+    released += Number(release.run(sessionId, key.account, key.deliveryId).changes)
+  }
+  return released
+}
+
 /** A rewind's removal transaction: requests whose message it removed were cleared before their
  *  answer, so they say so. Their removed items are listed in journal_rewind_removals. */
 export function clearRewoundJournalConnectorReplies(

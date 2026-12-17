@@ -53,6 +53,7 @@ import {
   recutJournalConnectorReplies,
   holdJournalConnectorRepliesForRetry,
   releaseJournalConnectorClaim,
+  releaseJournalConnectorDeliveries,
   sentJournalConnectorReplies
 } from './connector-replies/journal-connector-replies'
 import type {
@@ -115,6 +116,11 @@ export type JournalSqlMaintenance =
       failure?: ConnectorFailure
     }
   | { kind: 'connector-replies-release'; claimMessageId: string }
+  | {
+      kind: 'connector-replies-handover'
+      sessionId: string
+      keys: readonly JournalConnectorReplyKey[]
+    }
   | { kind: 'connector-replies-retry-hold'; rows: JournalConnectorReplyRetryRows }
 
 export type JournalSqlProjectionState = JournalDomainImportState
@@ -239,6 +245,8 @@ export function applyJournalSqlMaintenance(
       )
     case 'connector-replies-release':
       return releaseJournalConnectorClaim(db, operation.claimMessageId) > 0
+    case 'connector-replies-handover':
+      return releaseJournalConnectorDeliveries(db, operation.sessionId, operation.keys) > 0
     case 'connector-replies-retry-hold':
       return holdJournalConnectorRepliesForRetry(db, operation.rows) > 0
     case 'import-page':

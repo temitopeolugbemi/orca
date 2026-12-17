@@ -16,11 +16,15 @@ import {
 import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { liveEmptyTurnRetry } from './external-conversation-reply-empty-retry'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
+import type { Bot } from '../../shared/bot-types'
+import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { botCliRepliesStaying } from '../bots/bot-cli-connector-handover'
 
 /** The reply outbox's fill, boot recovery and watch (design item 125), for one enabled seam. */
 export function connectorReplyOutbox(
-  store: ExternalConversationLinkStore,
+  store: ExternalConversationLinkStore & { getBots?: () => readonly Bot[] },
   runtime: {
+    getOrchestrationDb: () => OrchestrationDb
     getConnectorCloud?: () => { repliesFilled(): void } | null
     structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
   },
@@ -51,6 +55,17 @@ export function connectorReplyOutbox(
     cliSession: (sessionId) => {
       const record = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)
       return record?.kind === 'cli' ? record.cli : undefined
+    },
+    cliRepliesStaying: (sessionId, rows) => {
+      const record = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)
+      return record?.cli
+        ? botCliRepliesStaying(
+            runtime.getOrchestrationDb(),
+            record,
+            store.getBots?.().find((bot) => bot.id === record.cli!.botId)?.home ?? undefined,
+            rows
+          )
+        : []
     },
     isBot: (sessionId) =>
       findLinksForSession(store, sessionId).some(({ link }) => Boolean(link.bot)),

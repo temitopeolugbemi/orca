@@ -109,6 +109,10 @@ export class JournalSqlConnectorReplies {
     return await this.maintain({ kind: 'connector-replies-release', claimMessageId })
   }
 
+  async handover(sessionId: string, keys: readonly JournalConnectorReplyKey[]): Promise<boolean> {
+    return await this.maintain({ kind: 'connector-replies-handover', sessionId, keys }, keys.length)
+  }
+
   private async maintain(operation: JournalSqlMaintenance, size = 1): Promise<boolean> {
     if (this.db.readOnly || size === 0) {
       return false

@@ -25,17 +25,19 @@ export const ownerAsker: ConnectorAsker = {
 
 export function homeConnector(fixture: Fixture) {
   let folder = { id: 'w1', externalConversations: [] as ExternalConversationLink[] }
-  const store: ExternalConversationLinkStore = {
-    getRepos: () => [],
-    getAllWorktreeMeta: () => ({}),
-    getWorktreeMeta: () => undefined,
-    setWorktreeMeta: () => {},
-    getFolderWorkspaces: () => [folder],
-    getFolderWorkspace: () => folder,
-    updateFolderWorkspace: (_id, changes) => {
-      folder = { ...folder, ...changes }
+  const store: ExternalConversationLinkStore & { getBots: () => readonly (typeof fixture.bot)[] } =
+    {
+      getBots: () => [fixture.bot],
+      getRepos: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getWorktreeMeta: () => undefined,
+      setWorktreeMeta: () => {},
+      getFolderWorkspaces: () => [folder],
+      getFolderWorkspace: () => folder,
+      updateFolderWorkspace: (_id, changes) => {
+        folder = { ...folder, ...changes }
+      }
     }
-  }
   const seam = new ExternalConversationSeam({
     store,
     receipts: new DeliveryReceipts(() => fixture.db),

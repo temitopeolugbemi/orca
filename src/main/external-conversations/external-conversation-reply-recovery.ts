@@ -65,6 +65,7 @@ export class ConnectorReplyRecovery {
       /** Whether the chat still exists. */
       hasSession: (sessionId: string) => boolean
       cliSession?: (sessionId: string) => { endedAt: number | null } | undefined
+      cliRepliesStaying?: (sessionId: string, rows: readonly Unfilled[]) => Unfilled[]
       /** Whether the chat is a bot's conversation, whose quiet marker means nothing to tell. */
       isBot: (sessionId: string) => boolean
       /** The chat's agent, which names it in the failure a source shows. */
@@ -176,7 +177,8 @@ export class ConnectorReplyRecovery {
     const cli = this.deps.cliSession?.(sessionId)
     if (cli) {
       if (cli.endedAt !== null) {
-        await this.fillEach(journal, unfilled, 'not_found')
+        const staying = this.deps.cliRepliesStaying?.(sessionId, unfilled) ?? unfilled
+        await this.fillEach(journal, staying, 'not_found')
         this.deps.filled()
       }
       this.unwatch(sessionId)

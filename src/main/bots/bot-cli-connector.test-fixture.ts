@@ -14,11 +14,12 @@ import { TERMINAL_HANDLE } from './bot-cli-input.test-fixture'
 
 export const ACCOUNT = 'cli-reply-owner'
 
-export async function botCliConnectorFixture() {
-  const fixture = await botCliMailboxFixture()
+export async function botCliConnectorFixture(options: { initialPrompt?: boolean } = {}) {
+  const fixture = await botCliMailboxFixture(options)
   const connectors = homeConnector(fixture)
   const journal = fixture.store.connectorReplies()
   const posted: ConnectorReplyEvent[] = []
+  let recoveries = 0
   const outbox = new ConnectorReplyOutbox(ACCOUNT, () => journal, {
     owed: () => {},
     wake: () => {
@@ -38,6 +39,7 @@ export async function botCliConnectorFixture() {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only these cloud methods are used; delivery, recovery and SQL stay real.
   const cloud = {
     repliesFilled: () => {
+      recoveries++
       void outbox.drain()
     },
     cloudFeatures: () => new Set<string>(),
@@ -54,6 +56,10 @@ export async function botCliConnectorFixture() {
     journal,
     posted,
     outbox,
+    get recoveries() {
+      return recoveries
+    },
+    stopRecovery: () => seam.dispose('connectors_disabled'),
     async deliver(
       id = 'slack-one',
       conversation: ConnectorConversation = CONNECTOR_KEY,

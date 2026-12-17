@@ -138,7 +138,7 @@ export function revertEndedBotCliHome(runtime: OrcaRuntimeService, ended: AgentS
       kind: 'chat',
       sessionId: await runtimeBotChats(runtime).ensure(botId, 'owner')
     }
-    rehomeBotMail(runtime, botId, home.sessionId)
+    await rehomeBotMail(runtime, botId, home.sessionId)
     await runtime.bots.setHomeSession(botId, home)
     runtime.notifyBotCliHomeEnded(bot.name, record)
   })
