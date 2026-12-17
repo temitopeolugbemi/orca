@@ -6,6 +6,9 @@ export const BOT_CHAT_ID_PREFIX = 'chat:'
 /** One of a bot's chats, as `orca bot chats` lists it; `id` is its Orca session id, for `--chat`. */
 export type BotChatRow = {
   id: string
+  /** Older hosts omit the session kind and CLI liveness. */
+  kind?: 'chat' | 'cli'
+  live?: boolean
   title: string | null
   lastActivityAt: number
   lastAsked: string | null

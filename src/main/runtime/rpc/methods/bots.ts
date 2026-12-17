@@ -156,7 +156,7 @@ export const BOT_METHODS = [
           const chats =
             bot && !params.withoutChats
               ? await Promise.resolve()
-                  .then(() => readBotChats(runtime, bot, callerSessionId ?? null))
+                  .then(() => readBotChats(runtime, bot, callerSessionId ?? null, false, context))
                   .then(botChatsSummary)
                   .catch(() => null)
               : null

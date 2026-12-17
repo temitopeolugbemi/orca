@@ -1,5 +1,6 @@
 // @orca-isolated-worker -- This suite owns the session store and notification transport.
 import type * as Timers from 'node:timers/promises'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { botCliInputFixture, PTY_ID, PANE_KEY, TERMINAL_HANDLE } from './bot-cli-input.test-fixture'
 import { claudeInputScreen, UNKNOWN_SCREEN } from './bot-cli-input-screen.test-fixture'
@@ -16,6 +17,10 @@ import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { NOTIFICATION_METHODS } from '../runtime/rpc/methods/notifications/notifications'
 import type { RpcResponse } from '../runtime/rpc/core'
+import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { buildBody, postHookEvent } from '../agent-hooks/server/testing/server.test-fixtures'
+import { forgetBotCliTurnInput } from './bot-cli-turn-input'
+import { settled } from './bot-cli-mailbox.test-fixture'
 
 vi.mock('node:timers/promises', async (load) => {
   const timers = await load<{ default: typeof Timers }>()
@@ -29,9 +34,14 @@ vi.mock('node:timers/promises', async (load) => {
 let fixture: Awaited<ReturnType<typeof botCliInputFixture>>
 let events: MobileNotificationEvent[]
 let dismissed: string[]
+let server: AgentHookServer
 const desktop = getRuntimeDesktopSurface()
 beforeEach(async () => {
+  forgetBotCliTurnInput(PTY_ID)
   fixture = await botCliInputFixture()
+  server = new AgentHookServer()
+  await server.start({ env: 'production', userDataPath: join(fixture.root, 'hook-server') })
+  server.setClaudePermissionHolds(fixture.runtime.terminalWorkerApprovals)
   events = []
   dismissed = []
   const nativeNotices = new Set<string>()
@@ -52,6 +62,8 @@ beforeEach(async () => {
   fixture.runtime.onNotificationDispatched((event) => events.push(event))
 })
 afterEach(async () => {
+  server?.stop()
+  vi.restoreAllMocks()
   await fixture?.close()
   setRuntimeDesktopSurface(desktop)
 })
@@ -65,6 +77,26 @@ function retired(id: string) {
     events.filter((event) => event.type === 'dismiss' && event.notificationId === id)
   ).toHaveLength(1)
   expect(dismissed.filter((entry) => entry === id)).toHaveLength(1)
+}
+
+async function hook(hookEventName: string, extra: Record<string, unknown> = {}) {
+  const response = await postHookEvent(
+    server,
+    buildBody(
+      {
+        hook_event_name: hookEventName,
+        session_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        cwd: fixture.root,
+        ...extra
+      },
+      {
+        paneKey: PANE_KEY,
+        tabId: PANE_KEY.split(':')[0],
+        agentProcess: JSON.stringify({ pid: 4242, platform: 'darwin', startTime: 'fixture-start' })
+      }
+    )
+  )
+  expect(response.status).toBe(204)
 }
 
 it('alerts once after ten minutes of held bot mail and clears only after delivery', async () => {
@@ -265,13 +297,33 @@ it('leaves ordinary owner and agent terminals outside bot alert tracking', async
   expect(fixture.runtime.botCliAlerts.status(PTY_ID)).toEqual([])
 })
 
+it('keeps bot alerts and held mail when a marked exit never confirms shell return', async () => {
+  await fixture.screen(UNKNOWN_SCREEN)
+  const message = fixture.message()
+  vi.spyOn(fixture.runtime, 'readLaunchedAgentForeground').mockResolvedValue('agent')
+  await hook('SessionEnd', { reason: 'logout' })
+  await vi.advanceTimersByTimeAsync(601_000)
+  expect(fixture.store.requireWritableRecord(fixture.sessionId).cli?.endedAt).toBeNull()
+  expect(fixture.db.getMessageById(message.id)?.delivered_at).toBeNull()
+  expect(notices('unrecognised-screen')).toHaveLength(1)
+  expect(notices('held-delivery')).toHaveLength(1)
+})
+
 it('clears bot alerts and stops rechecks when the session ends', async () => {
   await fixture.screen(UNKNOWN_SCREEN)
   fixture.runtime.terminalWorkerApprovals.observe(fixture.event('PermissionRequest'))
   fixture.message()
   await vi.advanceTimersByTimeAsync(600_000)
   expect(events.filter((event) => event.type === 'notification')).toHaveLength(3)
-  fixture.runtime.terminalWorkerApprovals.observe(fixture.event('SessionEnd'))
+  vi.spyOn(fixture.runtime, 'readLaunchedAgentForeground').mockResolvedValue('shell')
+  await hook('SessionEnd', { reason: 'logout' })
+  await settled(
+    vi.waitFor(() =>
+      expect(fixture.store.requireWritableRecord(fixture.sessionId).cli?.endedAt).toEqual(
+        expect.any(Number)
+      )
+    )
+  )
   for (const event of events.filter((event) => event.type === 'notification')) {
     retired(event.notificationId!)
   }

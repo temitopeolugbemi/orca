@@ -18,7 +18,6 @@ import { FOREGROUND_COMMAND_READS } from '../../../../shared/terminal/pty/foregr
 export abstract class OrcaRuntimeWithBotCliAlerts extends OrcaRuntimeWithTitlelessPaneAgentIdentity {
   readonly botCliApprovals = new BotCliSessionApprovals()
   private readonly botCliDeliveryMessages = new Map<string, Set<string>>()
-  private readonly endedBotCliPtys = new Set<string>()
   private readonly botCliExitChecks = new Map<string, object>()
   protected abstract readBotCliComposerHold(ptyId: string): 'prompt' | null
 
@@ -30,7 +29,6 @@ export abstract class OrcaRuntimeWithBotCliAlerts extends OrcaRuntimeWithTitlele
         forgetBotCliTurnInput(ptyId)
         stop()
         this.botCliDeliveryMessages.delete(ptyId)
-        this.endedBotCliPtys.delete(ptyId)
       }),
     notify: (notice, kind, ptyId) => {
       const record = botCliSessionForPty(ptyId)
@@ -63,9 +61,7 @@ export abstract class OrcaRuntimeWithBotCliAlerts extends OrcaRuntimeWithTitlele
       } else {
         this.botCliExitChecks.delete(record.sessionId)
       }
-      this.endedBotCliPtys.add(ptyId)
-      this.botCliAlerts.stop(ptyId)
-      this.botCliDeliveryMessages.delete(ptyId)
+      this.stopEndedBotCliAlerts(ptyId)
     } else {
       this.botCliExitChecks.delete(record.sessionId)
       this.botCliAlerts.watch(ptyId)
@@ -77,6 +73,14 @@ export abstract class OrcaRuntimeWithBotCliAlerts extends OrcaRuntimeWithTitlele
           this.botCliAlerts.turn(ptyId, false)
         }
       }
+    }
+  }
+
+  private stopEndedBotCliAlerts(ptyId: string): void {
+    const record = botCliSessionForPty(ptyId)
+    if (record?.cli && record.cli.endedAt !== null) {
+      this.botCliAlerts.stop(ptyId)
+      this.botCliDeliveryMessages.delete(ptyId)
     }
   }
 
@@ -110,6 +114,7 @@ export abstract class OrcaRuntimeWithBotCliAlerts extends OrcaRuntimeWithTitlele
           return
         }
         await endBotCliSession(store, current, { outcome: 'exit-observed' })
+        this.stopEndedBotCliAlerts(record.cli.ptyId)
         return
       }
     } finally {
@@ -181,7 +186,6 @@ export abstract class OrcaRuntimeWithBotCliAlerts extends OrcaRuntimeWithTitlele
     const record = botCliSessionForPty(ptyId)
     if (
       !isBotCliPty(ptyId) ||
-      this.endedBotCliPtys.has(ptyId) ||
       (record?.cli && record.cli.endedAt !== null) ||
       this.isPtyStopRequested(ptyId) ||
       this.getPtyLivenessVerdict(ptyId)?.status === 'exited'

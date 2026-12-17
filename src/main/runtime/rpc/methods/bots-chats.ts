@@ -32,12 +32,11 @@ import {
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
-import { defineMethod, InvalidArgumentError, notShared } from '../core'
+import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../core'
+import { ownerBotSessionRows } from './bots-chat-session-rows'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import {
-  isBotBackgroundRun,
-  type BotBackgroundRuns
-} from '../../../bots/bot-background-run-records'
+import { isBotBackgroundRun } from '../../../bots/bot-background-run-records'
+import type { BotBackgroundRuns } from '../../../bots/bot-background-run-records'
 
 const BOT_CHATS_METHOD = defineMethod({
   name: 'bots.chats',
@@ -54,7 +53,7 @@ const BOT_CHATS_METHOD = defineMethod({
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
     return {
       bot: bot.name,
-      chats: await readBotChats(runtime, bot, asking ?? null, params.all ?? false)
+      chats: await readBotChats(runtime, bot, asking ?? null, params.all ?? false, context)
     }
   }
 })
@@ -144,9 +143,10 @@ export async function readBotChats(
     OrcaRuntimeService,
     'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
   >,
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
+  bot: Pick<Bot, 'id' | 'home' | 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
-  all = false
+  all = false,
+  context?: RpcContext
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily.
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
@@ -157,7 +157,8 @@ export async function readBotChats(
     callerSessionId,
     runtime.lookAround
   )
-  return all ? rows : rows.filter((row) => !row.closed)
+  const chats = all ? rows : rows.filter((row) => !row.closed)
+  return context ? ownerBotSessionRows(context, bot, chats, callerSessionId, all) : chats
 }
 
 /** One of a bot's chats that takes mail, by the id `orca bot chats` prints, with the session running
