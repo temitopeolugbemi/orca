@@ -56,7 +56,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       observeDelivery: (ptyId, messageIds, held) =>
         this.observeBotCliPointer(ptyId, messageIds, held),
       isAgentSettledForDelivery: (ptyId, reserved) => {
-        if (this.readBotCliInputHold(ptyId)) {
+        if (this.readBotCliInputHold(ptyId, 'mail-text')) {
           this.armDeliveryRecheck(ptyId, reserved)
           this.requestDeliveryProviderScreen(ptyId, () => this.armDeliveryRecheck(ptyId, reserved))
           return false
@@ -64,11 +64,12 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
         return this.checkDeliverySettledAndArmRecheck(ptyId, reserved)
       },
       writePty: (ptyId, data) => {
-        if (this.readBotCliInputHold(ptyId)) {
+        if (this.readBotCliInputHold(ptyId, data === '\r' ? 'mail-enter' : 'mail-text')) {
           this.armDeliveryRecheck(ptyId)
           this.botCliAlerts.holdDelivery(ptyId)
           return writeRefused('provider_refused_write')
         }
+        this.invalidateBotCliMailProviderScreen(ptyId)
         return writeOrchestrationPointerWithSettlement({
           ptyId,
           data,
@@ -79,14 +80,16 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
       preparePtyScreenBeforeEnter: (ptyId, options) =>
         isBotCliPty(ptyId)
-          ? this.catchUpTrustedScreen(ptyId)
+          ? this.catchUpTrustedScreen(ptyId, true)
           : this.preparePtyScreenBeforeEnter(ptyId, options),
       isPtyBlockedBeforeEnter: (ptyId) =>
-        this.readBotCliInputHold(ptyId) !== null || this.isPtyBlockedForMailDelivery(ptyId),
+        this.readBotCliInputHold(ptyId, 'mail-enter') !== null ||
+        this.isPtyBlockedForMailDelivery(ptyId),
       verifyDeferredPointerInComposer: (ptyId, pointer) =>
         this.verifyDeferredMailPointerInComposer(ptyId, pointer),
       canResumeDeferredEnter: (ptyId) =>
-        this.readBotCliInputHold(ptyId) === null && this.canResumeDeferredMailEnter(ptyId),
+        this.readBotCliInputHold(ptyId, 'mail-enter') === null &&
+        this.canResumeDeferredMailEnter(ptyId),
       armDeliveryRecheck: (ptyId) => this.armDeliveryRecheck(ptyId),
       armSubmitCheck: (handle, ptyId, pointer, isCurrent) => {
         const check = this.armMailNoticeSubmitCheck(handle, ptyId, pointer, isCurrent)

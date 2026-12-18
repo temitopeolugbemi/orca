@@ -116,18 +116,25 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
 
   /** Asks the provider for its current frame and caches it; null while it cannot give one now. */
   protected async captureProviderVisibleState(
-    ptyId: string
+    ptyId: string,
+    forBotCliMail = false
   ): Promise<RuntimeVisibleTerminalState | null> {
     const generation = this.getPtyLifecycleGeneration(ptyId)
+    const mailInputEpoch = this.providerMailInputEpochByPtyId.get(ptyId) ?? 0
     if ((this.providerVisibleRetryAtByPtyId.get(ptyId) ?? 0) > Date.now()) {
       return null
     }
 
     const { snapshot, late } = await this.awaitProviderTerminalBuffer(
       ptyId,
-      { scrollbackRows: 0, visibleProjection: true },
+      forBotCliMail && botCliSessionForPty(ptyId)
+        ? { scrollbackRows: 0 }
+        : { scrollbackRows: 0, visibleProjection: true },
       { timeoutMs: VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS }
     )
+    if ((this.providerMailInputEpochByPtyId.get(ptyId) ?? 0) !== mailInputEpoch) {
+      return null
+    }
     if (late && this.ptyLifecycleGenerationById.get(ptyId) === generation) {
       // Why: later reads must not re-await a slow capture; its frame lands in the cache instead.
       this.providerVisibleRetryAtByPtyId.set(ptyId, Number.POSITIVE_INFINITY)
@@ -136,19 +143,23 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
           if (this.ptyLifecycleGenerationById.get(ptyId) !== generation) {
             return
           }
-          return this.adoptProviderVisibleSnapshot(ptyId, generation, landed)
+          return this.adoptProviderVisibleSnapshot(ptyId, generation, landed, mailInputEpoch)
         })
         .catch(() => {})
       return null
     }
-    return this.adoptProviderVisibleSnapshot(ptyId, generation, snapshot)
+    return this.adoptProviderVisibleSnapshot(ptyId, generation, snapshot, mailInputEpoch)
   }
 
   private async adoptProviderVisibleSnapshot(
     ptyId: string,
     generation: number,
-    snapshot: PtyProviderBufferSnapshot | null
+    snapshot: PtyProviderBufferSnapshot | null,
+    mailInputEpoch = this.providerMailInputEpochByPtyId.get(ptyId) ?? 0
   ): Promise<RuntimeVisibleTerminalState | null> {
+    if ((this.providerMailInputEpochByPtyId.get(ptyId) ?? 0) !== mailInputEpoch) {
+      return null
+    }
     if (!snapshot || this.getPtyLifecycleGeneration(ptyId) !== generation) {
       this.providerVisibleRetryAtByPtyId.set(ptyId, Date.now() + VISIBLE_TERMINAL_SNAPSHOT_RETRY_MS)
       return null
@@ -169,6 +180,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     const projection = snapshot.visibleProjection ?? parsed!
     if (
       this.getPtyLifecycleGeneration(ptyId) !== generation ||
+      (this.providerMailInputEpochByPtyId.get(ptyId) ?? 0) !== mailInputEpoch ||
       this.getPtyOutputSequence(ptyId) > snapshot.seq
     ) {
       return null

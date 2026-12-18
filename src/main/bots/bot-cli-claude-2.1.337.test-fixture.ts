@@ -15,6 +15,13 @@ export const CLAUDE_2_1_337_SCREENS = {
     RULE,
     '  ⏸ manual mode on · ← 1 agent'
   ],
+  idleWithSuggestion: [
+    ...HEADER,
+    RULE,
+    '❯\u00a0\x1b[2mdrop it\x1b[22m',
+    RULE,
+    '  ⏸ manual mode on · ← 1 agent'
+  ],
   idleWithRecap: [
     '✻ Cooked for 2s · done 6:07 PM',
     '\x1b[2m※ recap: Goal: live-test Orca mail routing after /clear and restart. Three',

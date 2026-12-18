@@ -14,17 +14,28 @@ import {
 } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import { readRecognizedAgentComposerDraftFromContext } from './agent-composer-draft-reader'
+import {
+  readRecognizedAgentComposerDraftFromContext,
+  type DeferredPointerComposerState
+} from './agent-composer-draft-reader'
 import { showsClaudeDialog } from '../wait/claude-open-dialog-hold'
 import { findTerminalWaitBlockedSignal } from '../../agent-state-rules/blocked-text-layer'
 import { CLAUDE_COMPOSER_PROMPT } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
-import { COMPOSER_FRAME_LINE } from '../../../../shared/terminal/input/terminal-composer-draft'
+import {
+  COMPOSER_FRAME_LINE,
+  readTerminalComposerTypedText
+} from '../../../../shared/terminal/input/terminal-composer-draft'
 import { botCliMailboxNotice } from '../../../../shared/bots/bot-cli-mailbox-tool'
-import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import {
+  AGENT_PROMPT_SUBMIT,
+  isHeldAgentPromptDraft
+} from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import { MAILBOX_POINTER_WRITE_ATTEMPTED } from '../../orchestration/db/messages/mailbox-pointer-enter-state'
 
+type BotCliInputPurpose = 'agent' | 'mail-text' | 'mail-enter'
+
 export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithBotCliAlerts {
-  readBotCliInputHold(ptyId: string): 'prompt' | null {
+  readBotCliInputHold(ptyId: string, purpose: BotCliInputPurpose = 'agent'): 'prompt' | null {
     const record = botCliSessionForPty(ptyId)
     if (!record?.cli) {
       return isBotCliPty(ptyId) ? 'prompt' : null
@@ -61,16 +72,18 @@ export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithBotCliAl
     ) {
       return 'prompt'
     }
-    return this.readBotCliComposerHold(ptyId, true)
+    return this.readBotCliComposerHold(ptyId, true, purpose)
   }
 
-  protected readBotCliComposerHold(ptyId: string, requireEmpty = false): 'prompt' | null {
+  private readBotCliComposerDraft(ptyId: string, typedOnly: boolean): string | null {
     const screen = this.readCurrentTrustedScreen(ptyId)
     const context =
       this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext() ??
       this.readCurrentProviderVisibleState(ptyId)?.composerContext ??
       null
-    const draft = readRecognizedAgentComposerDraftFromContext(context, 'claude', false)
+    const draft = typedOnly
+      ? readTerminalComposerTypedText(context)
+      : readRecognizedAgentComposerDraftFromContext(context, 'claude', false)
     if (
       !screen ||
       !context ||
@@ -84,31 +97,76 @@ export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithBotCliAl
         null ||
       draft === null
     ) {
+      return null
+    }
+    return draft
+  }
+
+  protected readBotCliComposerHold(
+    ptyId: string,
+    requireEmpty = false,
+    purpose: BotCliInputPurpose = 'agent'
+  ): 'prompt' | null {
+    const draft = this.readBotCliComposerDraft(ptyId, purpose !== 'agent')
+    if (draft === null || (purpose === 'mail-enter' && !draft)) {
       return 'prompt'
     }
     if (requireEmpty && draft) {
-      const cli = botCliSessionForPty(ptyId)?.cli
-      const incarnation = cli && this.getTerminalProcessIncarnation(cli.terminal)
-      const pending =
-        cli && incarnation
-          ? this.getExistingOrchestrationDb()
-              ?.getPendingMailboxPointerMessages(cli.terminal)
-              .filter(
-                (message) =>
-                  message.pointer_pty_id === ptyId &&
-                  message.pointer_process_incarnation === incarnation &&
-                  (message.pointer_enter_pending ?? 0) >= MAILBOX_POINTER_WRITE_ATTEMPTED
-              )
-          : undefined
       // Only Orca's staged pointer may receive Enter while the composer contains text.
-      if (
-        !pending?.length ||
-        !isHeldAgentPromptDraft(draft, botCliMailboxNotice(pending.map(({ id }) => id)), 0)
-      ) {
+      if (!this.isBotCliStagedPointer(ptyId, draft)) {
         return 'prompt'
       }
     }
     return null
+  }
+
+  private isBotCliStagedPointer(ptyId: string, draft: string): boolean {
+    const cli = botCliSessionForPty(ptyId)?.cli
+    const incarnation = cli && this.getTerminalProcessIncarnation(cli.terminal)
+    const pending =
+      cli && incarnation
+        ? this.getExistingOrchestrationDb()
+            ?.getPendingMailboxPointerMessages(cli.terminal)
+            .filter(
+              (message) =>
+                message.pointer_pty_id === ptyId &&
+                message.pointer_process_incarnation === incarnation &&
+                (message.pointer_enter_pending ?? 0) >= MAILBOX_POINTER_WRITE_ATTEMPTED
+            )
+        : undefined
+    return (
+      !!pending?.length &&
+      isHeldAgentPromptDraft(draft, botCliMailboxNotice(pending.map(({ id }) => id)), 0)
+    )
+  }
+
+  protected verifyBotCliMailPointerInComposer(
+    ptyId: string,
+    pointer: string
+  ): DeferredPointerComposerState {
+    const draft = this.readBotCliComposerDraft(ptyId, true)
+    if (draft === null) {
+      return 'unreadable'
+    }
+    return isHeldAgentPromptDraft(draft, pointer, 0) && this.isBotCliStagedPointer(ptyId, draft)
+      ? 'matched'
+      : 'missing'
+  }
+
+  protected override providerScreenHasComposerDraft(ptyId: string): boolean {
+    return isBotCliPty(ptyId)
+      ? !!readTerminalComposerTypedText(
+          this.readCurrentProviderVisibleState(ptyId)?.composerContext
+        )
+      : super.providerScreenHasComposerDraft(ptyId)
+  }
+
+  protected writeBotCliMailEnter(ptyId: string): boolean {
+    if (this.readBotCliInputHold(ptyId, 'mail-enter') !== null) {
+      return false
+    }
+    this.invalidateBotCliMailProviderScreen(ptyId)
+    return this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, 'orchestration') === true
   }
 
   assertBotCliInput(ptyId: string): void {
@@ -123,12 +181,12 @@ export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithBotCliAl
       if (!isCurrent() || this.isPtyStopRequested(ptyId)) {
         throw new Error('terminal_not_writable')
       }
-      if (!this.readBotCliInputHold(ptyId)) {
+      if (!this.readBotCliInputHold(ptyId, 'mail-text')) {
         return
       }
       this.botCliAlerts.holdDelivery(ptyId)
       await delay(1000, undefined, { signal: this.getPtyLifecycleSignal(ptyId) })
-      await this.catchUpTrustedScreen(ptyId)
+      await this.catchUpTrustedScreen(ptyId, true)
     }
   }
 }

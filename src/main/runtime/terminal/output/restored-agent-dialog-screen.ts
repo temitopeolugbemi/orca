@@ -80,7 +80,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
 
   /** Bounded async catch-up of the trusted screen before sending a sensitive keystroke like Enter.
    *  Never uses loadVisibleTerminalState's primary-screen empty fallback on provider-preferred PTYs. */
-  protected async catchUpTrustedScreen(ptyId: string): Promise<void> {
+  protected async catchUpTrustedScreen(ptyId: string, forBotCliMail = false): Promise<void> {
     if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
       const state = this.headlessTerminals.get(ptyId)
       if (
@@ -99,9 +99,10 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       }
       return
     }
-    if (!this.readCurrentProviderVisibleState(ptyId)) {
+    const frame = this.readCurrentProviderVisibleState(ptyId)
+    if (!frame || (forBotCliMail && botCliSessionForPty(ptyId) && !frame.composerContext)) {
       await withTimeout(
-        this.captureProviderVisibleState(ptyId),
+        this.captureProviderVisibleState(ptyId, forBotCliMail),
         TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS,
         null
       )
@@ -110,17 +111,18 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
 
   /** Coalesced, non-blocking provider frame capture when waiting delivery is held on a reattached pane. */
   protected requestDeliveryProviderScreen(ptyId: string, onLanded: () => void): void {
+    const frame = this.readCurrentProviderVisibleState(ptyId)
     if (
       (!this.isAntigravityMailGuardTarget(ptyId) && !botCliSessionForPty(ptyId)) ||
       !this.providerSnapshotPreferredPtys.has(ptyId) ||
-      this.readCurrentProviderVisibleState(ptyId) ||
+      (frame && (!botCliSessionForPty(ptyId) || frame.composerContext)) ||
       this.deliveryProviderCaptureInFlight.has(ptyId)
     ) {
       return
     }
     const generation = this.getPtyLifecycleGeneration(ptyId)
     this.deliveryProviderCaptureInFlight.add(ptyId)
-    void this.captureProviderVisibleState(ptyId)
+    void this.captureProviderVisibleState(ptyId, true)
       .then((frame) => {
         if (frame && this.getPtyLifecycleGeneration(ptyId) === generation) {
           onLanded()
@@ -130,6 +132,20 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       .finally(() => {
         this.deliveryProviderCaptureInFlight.delete(ptyId)
       })
+  }
+
+  protected invalidateBotCliMailProviderScreen(ptyId: string): void {
+    if (!botCliSessionForPty(ptyId) || !this.providerSnapshotPreferredPtys.has(ptyId)) {
+      return
+    }
+    // A pre-write frame cannot prove the pointer landed, even when no output follows the write.
+    this.providerMailInputEpochByPtyId.set(
+      ptyId,
+      (this.providerMailInputEpochByPtyId.get(ptyId) ?? 0) + 1
+    )
+    this.providerVisibleStateByPtyId.delete(ptyId)
+    this.providerVisibleRetryAtByPtyId.delete(ptyId)
+    this.providerBufferAcquisitionsByPtyId.delete(ptyId)
   }
 
   protected isAntigravityMailGuardTarget(ptyId: string): boolean {

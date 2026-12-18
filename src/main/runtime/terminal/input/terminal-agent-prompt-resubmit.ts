@@ -81,7 +81,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       if (this.isPtyStopRequested(ptyId)) {
         throw new Error('terminal_not_writable')
       }
-      if (this.readBotCliInputHold(ptyId) || this.isPtyBlockedForMailDelivery(ptyId)) {
+      if (this.readBotCliInputHold(ptyId, 'mail-text') || this.isPtyBlockedForMailDelivery(ptyId)) {
         throw new Error('agent_prompt_blocked')
       }
     }
@@ -90,17 +90,19 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         confirmBotCliMailNotice({
           signal: this.getPtyLifecycleSignal(ptyId),
           waitUntilIdle: () => this.waitForBotCliInput(ptyId, isCurrent),
-          prepareScreen: () => this.catchUpTrustedScreen(ptyId),
+          prepareScreen: () => this.catchUpTrustedScreen(ptyId, true),
           canWrite: () => {
-            if (this.readBotCliInputHold(ptyId) || this.isPtyBlockedForMailDelivery(ptyId)) {
+            if (
+              this.readBotCliInputHold(ptyId, 'mail-text') ||
+              this.isPtyBlockedForMailDelivery(ptyId)
+            ) {
               return false
             }
             assertMailNoticeWritable()
             return true
           },
           readNotice: () => this.verifyDeferredMailPointerInComposer(ptyId, notice),
-          writeEnter: () =>
-            this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, 'orchestration') === true
+          writeEnter: () => this.writeBotCliMailEnter(ptyId)
         })
     }
     const held: HeldAgentPrompt = {
@@ -256,6 +258,9 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     ptyId: string,
     pointer: string
   ): DeferredPointerComposerState {
+    if (isBotCliPty(ptyId)) {
+      return this.verifyBotCliMailPointerInComposer(ptyId, pointer)
+    }
     const agent = this.getPaneTerminalAgent(ptyId) ?? this.getPtyAgent(ptyId)
     const isAntigravity = agent === 'antigravity' || this.isAntigravityMailGuardTarget(ptyId)
     if (this.providerSnapshotPreferredPtys.has(ptyId)) {

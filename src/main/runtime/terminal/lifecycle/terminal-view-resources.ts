@@ -173,6 +173,8 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   protected providerVisibleRetryAtByPtyId = new Map<string, number>()
 
+  protected providerMailInputEpochByPtyId = new Map<string, number>()
+
   /** PTYs whose screen has shown no agent dialog since this runtime attached; their restored permission waits are spent. */
   protected restoredAgentDialogRuledOutPtys = new Set<string>()
 
@@ -182,6 +184,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   protected forgetProviderVisibleState(ptyId: string): void {
     this.providerVisibleStateByPtyId.delete(ptyId)
     this.providerVisibleRetryAtByPtyId.delete(ptyId)
+    this.providerMailInputEpochByPtyId.delete(ptyId)
     this.restoredAgentDialogRuledOutPtys.delete(ptyId)
   }
 
