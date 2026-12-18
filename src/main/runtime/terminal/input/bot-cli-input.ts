@@ -49,11 +49,13 @@ export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithBotCliAl
       !row ||
       row.agentType !== 'claude' ||
       mapExplicitAgentStateToRuntimeTerminalStatus(row.state) !== 'idle' ||
-      selectFreshExplicitAgentStatusRow(join!) !== row ||
+      row.restoredUnconfirmed === true ||
+      typeof row.receivedAt !== 'number' ||
       observedAt === undefined ||
       !Number.isFinite(observedAt) ||
       observedAt > now ||
-      now - observedAt > AGENT_STATUS_STALE_AFTER_MS ||
+      (now - observedAt <= AGENT_STATUS_STALE_AFTER_MS &&
+        selectFreshExplicitAgentStatusRow(join!) !== row) ||
       observedAt <
         Math.max(record.cli.startedAt, this.agentPromptExplicitStatusFloorByPtyId.get(ptyId) ?? 0)
     ) {

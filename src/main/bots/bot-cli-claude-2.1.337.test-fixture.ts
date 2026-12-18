@@ -15,6 +15,17 @@ export const CLAUDE_2_1_337_SCREENS = {
     RULE,
     '  ⏸ manual mode on · ← 1 agent'
   ],
+  idleWithRecap: [
+    '✻ Cooked for 2s · done 6:07 PM',
+    '\x1b[2m※ recap: Goal: live-test Orca mail routing after /clear and restart. Three',
+    '  check messages read; the one question got its reply, 7, and the two',
+    '  status notes needed none. Next action: wait for the next Orca mail. (turn',
+    '  off recaps in /config)\x1b[22m',
+    '─'.repeat(75),
+    '❯\u00a0',
+    '─'.repeat(75),
+    '  ⏸ manual mode on · ← 1 agent'
+  ],
   mcp: [
     '─'.repeat(120),
     '  20 new MCP servers found in this project',
@@ -57,5 +68,6 @@ export const CLAUDE_2_1_337_SCREENS = {
 
 export function capturedClaudeScreen(kind: keyof typeof CLAUDE_2_1_337_SCREENS): string {
   const rows = CLAUDE_2_1_337_SCREENS[kind]
-  return `${rows.join('\r\n')}\x1b[${kind === 'idle' ? 5 : rows.length};3H`
+  const promptRow = rows.findIndex((row) => row.startsWith('❯\u00a0'))
+  return `${rows.join('\r\n')}\x1b[${promptRow === -1 ? rows.length : promptRow + 1};3H`
 }

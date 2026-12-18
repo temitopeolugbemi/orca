@@ -1,5 +1,5 @@
 // @orca-isolated-worker -- This suite owns the session store and recording PTY provider.
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { botCliInputFixture, PTY_ID, PANE_KEY, TERMINAL_HANDLE } from './bot-cli-input.test-fixture'
 import {
   claudeInputScreen,
@@ -19,12 +19,15 @@ import {
   markHiddenRendererPty,
   clearHiddenRendererPtyDeliveryState
 } from '../ipc/pty/delivery/pty-hidden-delivery-gate'
+import { forgetBotCliTurnInput } from './bot-cli-turn-input'
 
 let fixture: Awaited<ReturnType<typeof botCliInputFixture>>
 beforeEach(async () => {
+  forgetBotCliTurnInput(PTY_ID)
   fixture = await botCliInputFixture()
 })
 afterEach(async () => {
+  vi.restoreAllMocks()
   await fixture?.close()
 })
 const LOCAL: RpcCallerIdentity = { kind: 'local-cli' }
@@ -94,13 +97,7 @@ it('holds agent typing without a status row', async () => {
   expect(fixture.write.mock.calls).toEqual([])
 })
 
-it('holds agent typing at a stale or restored idle row', async () => {
-  fixture.status('done', 31 * 60_000)
-  expect(() =>
-    fixture.asCaller(LOCAL, () =>
-      writePtyFromRuntimeController(fixture.deps, PTY_ID, 'fixture', 'driving')
-    )
-  ).toThrow('idle Claude composer')
+it('holds agent typing at a restored unconfirmed idle row', async () => {
   fixture.status()
   fixture.rows[0]!.restoredUnconfirmed = true
   expect(() =>
@@ -129,7 +126,7 @@ it('holds agent typing when the screen is unreadable or still catching up', asyn
 })
 
 it('uses the latest status instead of an older idle row', async () => {
-  const older = { ...fixture.rows[0]!, receivedAt: Date.now() - 1000 }
+  const older = { ...fixture.rows[0]!, receivedAt: fixture.rows[0]!.receivedAt - 1000 }
   fixture.status('working')
   fixture.rows.unshift(older)
   expect(() =>

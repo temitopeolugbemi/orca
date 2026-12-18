@@ -164,10 +164,6 @@ it('holds a pointer without a status row and delivers once after idle', async ()
   fixture.rows.length = 0
   await resumesOnce()
 })
-it('holds a pointer at a stale idle row and delivers once after fresh idle', async () => {
-  fixture.status('done', 31 * 60_000)
-  await resumesOnce()
-})
 it('holds a pointer with an unreadable screen and delivers once after idle', async () => {
   await fixture.screen('')
   await resumesOnce()
