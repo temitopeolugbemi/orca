@@ -157,6 +157,18 @@ it('alerts after a turn ends without a recognised composer and clears on recogni
   expect(notices('unrecognised-screen')).toHaveLength(2)
 })
 
+it('alerts at an unknown dialog whose selection is not the Claude composer marker', async () => {
+  await fixture.screen(claudeInputScreen('Owner draft'))
+  await hook('Stop')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(notices('unrecognised-screen')).toEqual([])
+  await fixture.screen(UNKNOWN_SCREEN)
+  await hook('Stop')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(notices('unrecognised-screen')).toHaveLength(1)
+  expect(fixture.runtime.botCliAlerts.status(PTY_ID)).toEqual(['unrecognised-screen'])
+})
+
 it('alerts once per hook question after five minutes and clears matching answers', async () => {
   fixture.runtime.terminalWorkerApprovals.observe(fixture.event('PermissionRequest', 'first'))
   await vi.advanceTimersByTimeAsync(240_000)

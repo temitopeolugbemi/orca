@@ -36,6 +36,7 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
       sessionParty: (sessionId) => mailTakerKey(sessionMailTaker(sessionId)),
       terminalOfPty: (ptyId) => this.getOrchestrationMailboxTerminal(ptyId)?.handle ?? null,
       terminalOfPane: (paneKey) => this.getTerminalHandleForPaneKey(paneKey),
+      readBotCliStatus: (paneKey) => this.agentTransitions.latestRow(paneKey),
       subscribePanes: (listener) => this.agentTransitions.subscribe(listener)
     })
     this.questionReconciler = installed.reconciler

@@ -12,6 +12,8 @@ import {
   chatTurnRunning,
   type ChatStateReader
 } from '../../../../native-chat/agent-session-wire/observations/chat-turn-running'
+import { botCliSessionForPane, botCliSessionRecords } from '../../../../bots/bot-cli-session-input'
+import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 
 export type QuestionReconcilerInstall = Omit<
   QuestionReconcilerDeps,
@@ -26,6 +28,7 @@ export type QuestionReconcilerInstall = Omit<
   ): ReturnType<QuestionReconcilerDeps['notices']>
   terminalOfPty(ptyId: string): string | null
   terminalOfPane(paneKey: string): string | null
+  readBotCliStatus(paneKey: string): AgentStatusIpcPayload | null
   subscribePanes(listener: (change: AgentPaneChange) => void): () => void
 }
 
@@ -36,6 +39,22 @@ export function installQuestionReconciler(
   const terminalParty = (handle: string | null) => (handle ? `terminal:${handle}` : null)
   let readChat: ChatStateReader | null = null
   const readChatNow: ChatStateReader = async (sessionId) => (await readChat?.(sessionId)) ?? null
+  const cliRunning = (sessionId: string): boolean | null => {
+    const record = botCliSessionRecords().find((record) => record.sessionId === sessionId)
+    if (!record?.cli) {
+      return null
+    }
+    if (record.cli.endedAt !== null) {
+      return false
+    }
+    const row = install.readBotCliStatus(record.cli.paneKey)
+    // Permission waits and missing rows cannot prove a CLI turn ended.
+    return (
+      row?.state !== 'done' ||
+      row.turnEndedAt === undefined ||
+      row.turnEndedAt < record.cli.startedAt
+    )
+  }
   const reconciler = new QuestionReconciler(db, {
     ...install,
     notices: (taker, messageIds) => install.notices(taker, messageIds, readChatNow),
@@ -43,15 +62,30 @@ export function installQuestionReconciler(
       ...install.reads,
       // The chat's journal now, never its last event: a take can commit just before its turn shows.
       chatRunning: async (sessionId) => {
+        const cli = cliRunning(sessionId)
+        if (cli !== null) {
+          return cli
+        }
         const state = await readChatNow(sessionId)
         return state ? chatTurnRunning(state) : null
       }
     },
     terminalParty: (ptyId) => terminalParty(install.terminalOfPty(ptyId))
   })
+  let stopRecords: (() => void) | undefined
   const followChats = () => {
     readChat = null
-    return getStructuredAgentSessionHost()?.subscribeTurnCompletions({
+    stopRecords?.()
+    const host = getStructuredAgentSessionHost()
+    stopRecords = host?.deps.store.onRecordsChanged((ids) => {
+      for (const id of ids) {
+        const running = cliRunning(id)
+        if (running !== null) {
+          reconciler.terminalChanged(install.sessionParty(id), running)
+        }
+      }
+    })
+    return host?.subscribeTurnCompletions({
       id: 'agent-question-reconciler',
       emit: () => undefined,
       readsState: (read) => (readChat = read),
@@ -69,6 +103,13 @@ export function installQuestionReconciler(
   const stopPanes = install.subscribePanes((change) => {
     const phase = change.kind === 'moved' ? change.to : change.phase
     if (reconciler.watching()) {
+      const cli = botCliSessionForPane(change.paneKey)
+      if (cli) {
+        reconciler.terminalChanged(
+          install.sessionParty(cli.sessionId),
+          cliRunning(cli.sessionId) === true
+        )
+      }
       const party = terminalParty(install.terminalOfPane(change.paneKey))
       reconciler.terminalChanged(party, phase === 'working')
     }
@@ -84,6 +125,7 @@ export function installQuestionReconciler(
       stopPanes()
       stopHost()
       stopChats?.()
+      stopRecords?.()
     }
   }
 }

@@ -48,6 +48,11 @@ import { runWithActiveRpcContext } from '../runtime/rpc/callers/active-call'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { forgetBotCliTurnInput } from './bot-cli-turn-input'
 import * as profilePaths from '../orca-profiles/profile-storage-paths'
+import {
+  closeBotCliDbWorkers,
+  installBotCliDbWorker,
+  prepareBotCliDbWorker
+} from './bot-cli-db.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => tmpdir(), isPackaged: false },
@@ -116,6 +121,7 @@ export async function botCliInputFixture(
   vi.useFakeTimers({ fakeNodeBuiltins: true })
   const rows: AgentStatusIpcPayload[] = []
   const db = new OrchestrationDb(':memory:')
+  prepareBotCliDbWorker(root)
   const { runtime, write: transportWrite } = await createRuntime(db, {
     store: options.runtimeStore ?? mailboxLayoutStore(),
     launchAgent: 'claude',
@@ -125,6 +131,7 @@ export async function botCliInputFixture(
     getAgentStatusSnapshotForPane: (key) => rows.filter((row) => row.paneKey === key)
   })
   const write = transportWrite as Mock<(ptyId: string, data: string) => boolean>
+  installBotCliDbWorker(runtime, root)
   let sequence = 0
   let echoPointers = false
   let afterEnter: (() => void) | undefined
@@ -290,6 +297,8 @@ export async function botCliInputFixture(
       setStructuredAgentSessionHost(null)
       db.close()
       await closeTestAgentSessionRecordStores()
+      runtime.botItems.dispose()
+      closeBotCliDbWorkers()
       await rm(root, { recursive: true, force: true })
     }
   }

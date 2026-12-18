@@ -26,6 +26,7 @@ import { resolveAgentLaunchCommand } from '../../shared/agent-launch/startup/tui
 import * as profilePaths from '../orca-profiles/profile-storage-paths'
 import * as processIdentity from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { botCliHomeProfile } from './bot-cli-home-profile.test-fixture'
+import * as cliDb from './bot-cli-db.test-fixture'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { botCliSessionDaemonFixture } from './bot-cli-session-daemon.test-fixture'
@@ -57,7 +58,9 @@ export async function botCliSessionFixture(
   const repos: Repo[] = []
   const bot = makeTestBot({ agent: 'claude', permissionMode: undefined })
   const profile = botCliHomeProfile(bot, settings, repos)
+  cliDb.prepareBotCliDbWorker(root)
   let runtime = new OrcaRuntimeService(options.homeStore ? profile : undefined)
+  cliDb.installBotCliDbWorker(runtime, root)
   vi.spyOn(runtime, 'requireStore').mockReturnValue(profile)
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
   vi.spyOn(processIdentity, 'readProcessStartTimeMs').mockResolvedValue(1796590000000)
@@ -263,7 +266,9 @@ export async function botCliSessionFixture(
       if (options.runtime) {
         runtime.stopBotCliHomeLifecycle()
         runtime.botCliAlerts.dispose()
+        cliDb.prepareBotCliDbWorker(root)
         runtime = new OrcaRuntimeService(profile)
+        cliDb.installBotCliDbWorker(runtime, root)
         vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
       }
       daemon.restart()
@@ -292,6 +297,8 @@ export async function botCliSessionFixture(
       vi.restoreAllMocks()
       vi.unstubAllEnvs()
       await closeTestAgentSessionRecordStores()
+      runtime.botItems.dispose()
+      cliDb.closeBotCliDbWorkers()
       await rm(root, { recursive: true, force: true })
     }
   }

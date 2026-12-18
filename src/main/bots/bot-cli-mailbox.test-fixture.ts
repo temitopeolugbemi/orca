@@ -12,6 +12,7 @@ import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/st
 import { forgetBotCliTurnInput } from './bot-cli-turn-input'
 import { PTY_ID } from './bot-cli-input.test-fixture'
 import { createRuntime } from '../runtime/orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
+import { installBotCliDbWorker, prepareBotCliDbWorker } from './bot-cli-db.test-fixture'
 
 const realSetTimeout = globalThis.setTimeout
 
@@ -89,7 +90,9 @@ export async function botCliMailboxFixture(options: { initialPrompt?: boolean } 
     async restart() {
       fixture.runtime.stopBotCliHomeLifecycle()
       fixture.runtime.botCliAlerts.dispose()
+      prepareBotCliDbWorker(fixture.root)
       const { runtime } = await createRuntime(fixture.db, { restartOf: fixture.runtime })
+      installBotCliDbWorker(runtime, fixture.root)
       vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
       const server = botCliMailboxServer(runtime, () => caller)
       const client = new Client({ name: 'restarted-bot-cli-mailbox-fixture', version: '1' })
