@@ -91,7 +91,13 @@ export async function botCliMailboxFixture(options: { initialPrompt?: boolean } 
       fixture.runtime.stopBotCliHomeLifecycle()
       fixture.runtime.botCliAlerts.dispose()
       prepareBotCliDbWorker(fixture.root)
-      const { runtime } = await createRuntime(fixture.db, { restartOf: fixture.runtime })
+      const { runtime, write } = await createRuntime(fixture.db, {
+        restartOf: fixture.runtime,
+        foregroundProcess: 'claude',
+        size: { cols: 240, rows: 40 },
+        getAgentStatusSnapshot: () => fixture.rows,
+        getAgentStatusSnapshotForPane: (key) => fixture.rows.filter((row) => row.paneKey === key)
+      })
       installBotCliDbWorker(runtime, fixture.root)
       vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
       const server = botCliMailboxServer(runtime, () => caller)
@@ -102,6 +108,8 @@ export async function botCliMailboxFixture(options: { initialPrompt?: boolean } 
       restarts.push({ runtime, client, server })
       return {
         runtime,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createRuntime supplies the callable boolean PTY mock.
+        write: write as typeof fixture.write,
         client,
         read: (messageId: string) =>
           client.callTool({ name: 'read_message', arguments: { messageId } }),

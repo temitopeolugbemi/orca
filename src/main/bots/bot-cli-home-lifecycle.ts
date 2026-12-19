@@ -18,6 +18,10 @@ export function watchBotCliHomeEnds(runtime: OrcaRuntimeService) {
     const changed = (ids: readonly string[]) => {
       for (const id of ids) {
         const record = store?.getRecord(id)
+        if (record?.kind === 'cli' && record.cli?.endedAt === null) {
+          queueMicrotask(() => runtime.retryBotCliHomeMail(record.cli!.ptyId))
+          continue
+        }
         if (record?.kind !== 'cli' || !record.cli || record.cli.endedAt === null || seen.has(id)) {
           continue
         }

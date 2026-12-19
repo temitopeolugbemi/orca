@@ -27,6 +27,8 @@ import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routin
 import type { MailboxDeliveryHold } from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
+import { isBotCliPty } from '../../../bots/bot-cli-session-input'
+import { readBotCliMailComposerText } from '../input/bot-cli-mail-composer'
 
 const DIALOG_HOLD_RECHECK_MS = 2000
 type Reserved = DeferredReservedTypesByMailbox
@@ -306,6 +308,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       state: this.readWholeScreenModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
       agent: this.getPaneTerminalAgent(ptyId),
+      readComposerText: isBotCliPty(ptyId) ? readBotCliMailComposerText : undefined,
       providerHasDraft: this.providerScreenHasComposerDraft(ptyId)
     })
   }

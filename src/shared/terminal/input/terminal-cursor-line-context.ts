@@ -39,12 +39,18 @@ function undimmedText<Cell extends TerminalCursorCell>(
   line: TerminalCursorLine<Cell>,
   fromX = 0,
   trimRight = true,
-  reusableCell?: Cell
+  reusableCell?: Cell,
+  defaultForegroundOnly = false
 ): string {
   let text = ''
   for (let x = fromX; x < line.length; x += 1) {
     const cell = line.getCell(x, reusableCell)
-    if (!cell || cell.isDim() || cell.getWidth() === 0) {
+    if (
+      !cell ||
+      cell.isDim() ||
+      cell.getWidth() === 0 ||
+      (defaultForegroundOnly && !cell.isFgDefault())
+    ) {
       continue
     }
     text += cell.getChars() || ' '
@@ -122,6 +128,7 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
   }
   const rowsBelow: string[] = []
   const typedRowsBelow: string[] = []
+  const defaultForegroundRowsBelow: string[] = []
   const rowsBelowWrapped: boolean[] = []
   const rowsBelowCustomForeground: boolean[] = []
   const end = Math.min(buffer.baseY + terminal.rows - 1, cursorRow + rowRadius)
@@ -138,6 +145,9 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
         )
       : undefined
     typedRowsBelow.push(scan?.text ?? '')
+    defaultForegroundRowsBelow.push(
+      line ? undimmedText(line, 0, !nextLineIsWrapped, reusableCell, true) : ''
+    )
     rowsBelowWrapped.push(line?.isWrapped ?? false)
     rowsBelowCustomForeground.push(scan?.firstVisibleStyle ?? false)
   }
@@ -150,6 +160,15 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
     typedRowsBelow,
     rowsBelowWrapped,
     rowsBelowCustomForeground,
+    defaultForegroundRowsBelow,
+    cursorColumn: buffer.cursorX,
+    defaultForegroundAfterCursor: undimmedText(
+      cursorLine,
+      buffer.cursorX,
+      !(buffer.getLine(cursorRow + 1)?.isWrapped ?? false),
+      reusableCell,
+      true
+    ),
     beforeCursor: cursorLine.translateToString(true, 0, buffer.cursorX),
     afterCursor: undimmedText(
       cursorLine,

@@ -15,6 +15,9 @@ export type TerminalCursorContext = {
   rawAfterCursor: string
   cursorHidden: boolean
   cursorViewportRow: number
+  cursorColumn?: number
+  defaultForegroundAfterCursor?: string
+  defaultForegroundRowsBelow?: string[]
   /** Read only while the native cursor is hidden; absent means unknown. */
   activeBuffer?: 'normal' | 'alternate'
   cursorInverse?: boolean

@@ -49,6 +49,7 @@ export function evaluatePtyDeliveryHold(args: {
   hydrationPending: boolean
   agent: TerminalAgent | null
   providerHasDraft?: boolean
+  readComposerText?: (context: TerminalCursorContext | null) => string | null
 }): PtyDeliveryHold {
   if (args.awaitingUserInput) {
     return 'prompt'
@@ -61,7 +62,10 @@ export function evaluatePtyDeliveryHold(args: {
     return 'draft'
   }
   const draft =
-    (!!state && hasComposerDraft(args.agent, state.emulator.getCursorLineContext())) ||
+    (!!state &&
+      (args.readComposerText
+        ? !!args.readComposerText(state.emulator.getCursorLineContext())
+        : hasComposerDraft(args.agent, state.emulator.getCursorLineContext()))) ||
     args.providerHasDraft === true
   const typedAt = facts.readLastDrivingInputAt(ptyId)
   const heldNoticeAt = facts.readHeldMailNoticeAt(ptyId)

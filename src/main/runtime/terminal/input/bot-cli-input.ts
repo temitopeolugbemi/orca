@@ -21,10 +21,9 @@ import {
 import { showsClaudeDialog } from '../wait/claude-open-dialog-hold'
 import { findTerminalWaitBlockedSignal } from '../../agent-state-rules/blocked-text-layer'
 import { CLAUDE_COMPOSER_PROMPT } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
-import {
-  COMPOSER_FRAME_LINE,
-  readTerminalComposerTypedText
-} from '../../../../shared/terminal/input/terminal-composer-draft'
+import { COMPOSER_FRAME_LINE } from '../../../../shared/terminal/input/terminal-composer-draft'
+import { readBotCliMailComposerText } from './bot-cli-mail-composer'
+import { botHomeSession } from '../../../../shared/bots/bot-home-session'
 import { botCliMailboxNotice } from '../../../../shared/bots/bot-cli-mailbox-tool'
 import {
   AGENT_PROMPT_SUBMIT,
@@ -35,6 +34,30 @@ import { MAILBOX_POINTER_WRITE_ATTEMPTED } from '../../orchestration/db/messages
 type BotCliInputPurpose = 'agent' | 'mail-text' | 'mail-enter'
 
 export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithBotCliAlerts {
+  protected abstract deliverPendingMessagesForPty(ptyId: string): void
+  protected abstract armDeliveryRecheck(ptyId: string): void
+
+  override registerPty(...args: Parameters<OrcaRuntimeWithBotCliAlerts['registerPty']>): void {
+    super.registerPty(...args)
+    if (args[3]?.reattach) {
+      queueMicrotask(() => this.retryBotCliHomeMail(args[0]))
+    }
+  }
+
+  retryBotCliHomeMail(ptyId: string): void {
+    const session = botCliSessionForPty(ptyId)
+    if (!session?.cli || session.cli.endedAt !== null || !this.ptysById.get(ptyId)?.connected) {
+      return
+    }
+    const bot = this.store?.getBots?.().find((bot) => bot.id === session.cli!.botId)
+    const home = bot && botHomeSession(bot)
+    if (home?.kind === 'cli' && home.sessionId === session.sessionId) {
+      this.restoreReattachedAgentStatus(ptyId)
+      this.deliverPendingMessagesForPty(ptyId)
+      this.armDeliveryRecheck(ptyId)
+    }
+  }
+
   readBotCliInputHold(ptyId: string, purpose: BotCliInputPurpose = 'agent'): 'prompt' | null {
     const record = botCliSessionForPty(ptyId)
     if (!record?.cli) {
@@ -82,7 +105,7 @@ export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithBotCliAl
       this.readCurrentProviderVisibleState(ptyId)?.composerContext ??
       null
     const draft = typedOnly
-      ? readTerminalComposerTypedText(context)
+      ? readBotCliMailComposerText(context)
       : readRecognizedAgentComposerDraftFromContext(context, 'claude', false)
     if (
       !screen ||
@@ -155,9 +178,7 @@ export abstract class OrcaRuntimeWithBotCliInput extends OrcaRuntimeWithBotCliAl
 
   protected override providerScreenHasComposerDraft(ptyId: string): boolean {
     return isBotCliPty(ptyId)
-      ? !!readTerminalComposerTypedText(
-          this.readCurrentProviderVisibleState(ptyId)?.composerContext
-        )
+      ? !!readBotCliMailComposerText(this.readCurrentProviderVisibleState(ptyId)?.composerContext)
       : super.providerScreenHasComposerDraft(ptyId)
   }
 

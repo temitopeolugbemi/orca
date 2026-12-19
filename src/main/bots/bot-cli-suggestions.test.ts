@@ -1,7 +1,7 @@
 // @orca-isolated-worker -- Real hook ingress, PTY screens and MCP mailbox reads.
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { AgentHookServer, agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { buildBody, postHookEvent } from '../agent-hooks/server/testing/server.test-fixtures'
 import { createPtyWriteInput } from '../ipc/pty/ipc/write-input'
 import type {
@@ -16,6 +16,9 @@ import { capturedClaudeScreen } from './bot-cli-claude-2.1.337.test-fixture'
 import { claudeInputScreen } from './bot-cli-input-screen.test-fixture'
 import { forgetBotCliTurnInput } from './bot-cli-turn-input'
 import { homeAsk } from './bot-home-senders.test-fixture'
+import { readBotCliMailComposerText } from '../runtime/terminal/input/bot-cli-mail-composer'
+import { registerBoundPty } from '../runtime/terminal/layout/bind-first-pane.test-fixture'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 vi.mock('../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -67,8 +70,10 @@ const ownerWrite = (data: string) =>
       })
     )
   )
+// ast-grep-ignore: test-no-real-time-wait -- This timer is fake; settled() paces the real DB worker.
 const pace = (ms = 10_000) => settled(new Promise((resolve) => setTimeout(resolve, ms)))
 const suggestion = () => capturedClaudeScreen('idleWithSuggestion')
+const colourSuggestion = () => capturedClaudeScreen('idleWithColourSuggestion')
 const pointerWrites = () =>
   fixture.write.mock.calls.filter(([, data]) => data.includes('Orca mail:'))
 const enterWrites = () => fixture.write.mock.calls.filter(([, data]) => data === '\r')
@@ -150,7 +155,7 @@ function reattachProvider(screen = suggestion(), ptyId = PTY_ID) {
     if (data.includes('Orca mail:')) {
       currentScreen = claudeInputScreen(data.trim(), false)
     } else if (data === '\r') {
-      currentScreen = suggestion()
+      currentScreen = screen
     }
     return true
   })
@@ -384,4 +389,216 @@ it('retries only the typed bot CLI pointer before a dim suggestion returns', asy
   })
   await sendMail()
   await expectDeliveredAndRead(2)
+})
+
+it('delivers fresh idle bot CLI mail through the captured colour suggestion', async () => {
+  await idle(colourSuggestion())
+  await sendMail()
+  await expectDeliveredAndRead()
+})
+
+it('delivers bot CLI mail through the colour suggestion after 31 idle minutes', async () => {
+  await idle(colourSuggestion())
+  const row = fixture.rows[0]!
+  vi.setSystemTime((row.evidenceObservedAt ?? row.receivedAt) + 31 * 60_000)
+  await settled(fixture.screen(colourSuggestion()))
+  await sendMail()
+  await expectDeliveredAndRead()
+})
+
+it('delivers reattached bot CLI mail through a colour ANSI capture without output or a mounted tab', async () => {
+  await idle(colourSuggestion())
+  const provider = reattachProvider(colourSuggestion())
+  provider.setScreen(colourSuggestion())
+  await sendMail()
+  await expectDeliveredAndRead()
+  expect(fixture.runtime['readWholeScreenModel'](PTY_ID)).toBeNull()
+  expect(fixture.runtime.getPtyOutputSequence(PTY_ID)).toBe(provider.sequence)
+  expect(provider.renderer).not.toHaveBeenCalled()
+})
+
+it('holds default-colour owner text with the cursor moved to the input start', async () => {
+  await idle()
+  expect(await ownerWrite('drop it\x01')).toBe(true)
+  await settled(fixture.screen(`${claudeInputScreen('drop it', false)}\x1b[26;3H`))
+  fixture.write.mockClear()
+  await sendMail()
+  expect(fixture.write.mock.calls).toEqual([])
+})
+
+it('holds colour owner text with the cursor after the text', async () => {
+  await idle()
+  expect(await ownerWrite('drop it')).toBe(true)
+  await settled(fixture.screen(`${colourSuggestion()}\x1b[5;10H`))
+  fixture.write.mockClear()
+  await sendMail()
+  expect(fixture.write.mock.calls).toEqual([])
+})
+
+it('holds a typed prefix before a grey completion', async () => {
+  await idle()
+  expect(await ownerWrite('dr')).toBe(true)
+  await settled(
+    fixture.screen(
+      `${colourSuggestion().replace('\x1b[38;2;110;113;113mdr', 'dr\x1b[38;2;110;113;113m')}\x1b[5;5H`
+    )
+  )
+  expect(
+    readBotCliMailComposerText(
+      fixture.runtime['readWholeScreenModel'](PTY_ID)?.emulator.getCursorLineContext()
+    )
+  ).toBe('dr')
+  fixture.write.mockClear()
+  await sendMail()
+  expect(fixture.write.mock.calls).toEqual([])
+})
+
+it('delivers bot CLI mail when every continuation cell is coloured or dim', async () => {
+  await idle(
+    colourSuggestion().replace('drop it\x1b[39m', 'drop\r\n  it\x1b[39m\r\n  \x1b[2mnow\x1b[22m')
+  )
+  await sendMail()
+  await expectDeliveredAndRead()
+})
+
+it('holds default foreground later in a coloured continuation row', async () => {
+  await idle()
+  expect(await ownerWrite('drop\nit now\x01')).toBe(true)
+  await settled(
+    fixture.screen(colourSuggestion().replace('drop it\x1b[39m', 'drop\r\n  it\x1b[39m now'))
+  )
+  fixture.write.mockClear()
+  await sendMail()
+  expect(fixture.write.mock.calls).toEqual([])
+})
+
+it('defers Enter when lost pointer text leaves only the colour suggestion', async () => {
+  await idle(claudeInputScreen('', false))
+  fixture.write.mockImplementation(() => {
+    fixture.paint(colourSuggestion())
+    return true
+  })
+  await sendMail()
+  await expectDeferred()
+})
+
+it('never accepts a colour suggestion spelling the pointer as typed mail', async () => {
+  await idle(claudeInputScreen('', false))
+  fixture.write.mockImplementation((_ptyId, data) => {
+    if (data.includes('Orca mail:')) {
+      fixture.paint(colourSuggestion().replace('drop it', data.trim()))
+    }
+    return true
+  })
+  await sendMail()
+  await expectDeferred()
+  expect(
+    fixture.runtime['verifyDeferredMailPointerInComposer'](PTY_ID, pointerWrites()[0]![1])
+  ).toBe('missing')
+})
+
+it('keeps agent RPC input strict over the colour suggestion', async () => {
+  await idle(colourSuggestion())
+  const response = await settled(
+    fixture.dispatcher.dispatch(
+      {
+        id: 'colour-agent-write',
+        authToken: '',
+        method: 'terminal.send',
+        params: { terminal: TERMINAL_HANDLE, text: 'Agent draft' }
+      },
+      { caller: { kind: 'local-cli' } }
+    )
+  )
+  expect(response).toMatchObject({
+    ok: false,
+    error: { message: expect.stringContaining('idle Claude composer') }
+  })
+  expect(fixture.write.mock.calls).toEqual([])
+})
+
+it('keeps shared reads and provider requests unchanged for a non-bot colour suggestion', async () => {
+  const runtime = fixture.runtime
+  const ptyId = 'ordinary-colour-terminal'
+  runtime.registerPty(ptyId, 'folder:w1')
+  await settled(fixture.screen(colourSuggestion(), ptyId))
+  const context = runtime['readWholeScreenModel'](ptyId)?.emulator.getCursorLineContext()
+  expect(context?.afterCursor.trim()).toBe('drop it')
+  expect(context?.rawAfterCursor.trim()).toBe('drop it')
+  expect(readTerminalComposerTypedText(context)).toBe('drop it')
+  expect(fixture.runtime['ptyDeliveryHold'](ptyId)).toBe('draft')
+  const provider = reattachProvider(colourSuggestion(), ptyId)
+  await settled(runtime['catchUpTrustedScreen'](ptyId, true))
+  expect(provider.capture.mock.calls.map(([, options]) => options)).toEqual([
+    { scrollbackRows: 0, visibleProjection: true }
+  ])
+  await settled(runtime.onPtyExit(ptyId, 0))
+})
+
+async function restartWaitingHome(recordAfterTerminal = false, keepHome = true) {
+  await idle(claudeInputScreen('owner draft', false))
+  await sendMail()
+  expect(pointerWrites()).toEqual([])
+  expect(fixture.db.getMessageById('msg_home_ask')?.delivered_at).toBeNull()
+  const lastTitle = fixture.runtime['ptysById'].get(PTY_ID)?.lastOscTitle ?? undefined
+  fixture.runtime['clearDeliveryRecheck'](PTY_ID)
+  fixture.runtime.stopBotCliHomeLifecycle()
+  fixture.markers.set(PTY_ID, { paneKey: PANE_KEY })
+  if (!keepHome) {
+    fixture.profile.saveBot!({ ...fixture.bot, home: undefined, chatSessionId: null })
+  }
+  if (recordAfterTerminal) {
+    setStructuredAgentSessionHost(null)
+  }
+  const restarted = await fixture.restart()
+  fixture = { ...fixture, runtime: restarted.runtime, write: restarted.write, read: restarted.read }
+  const runtime = restarted.runtime
+  runtime.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
+  await pace(100)
+  const provider = reattachProvider(suggestion())
+  const [tabId, leafId] = PANE_KEY.split(':')
+  registerBoundPty(runtime, PTY_ID, 'folder:w1', null, {
+    tabId,
+    leafId,
+    incarnationId: 'mailbox-incarnation',
+    providerReattachLaunchIdentity: { incarnationId: 'mailbox-incarnation', launchAgent: 'claude' },
+    reattach: {}
+  })
+  runtime.seedTerminalRestoreTail(PTY_ID, { lastTitle })
+  vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockImplementation((pane) =>
+    server.readRestoredAgentStatus(pane)
+  )
+  if (recordAfterTerminal) {
+    await pace(3_000)
+    setStructuredAgentSessionHost(fixture.host)
+  }
+  await pace()
+  expect(provider.renderer).not.toHaveBeenCalled()
+  expect(runtime.getPtyOutputSequence(PTY_ID)).toBe(provider.sequence)
+  return restarted
+}
+
+it('retries waiting bot CLI Home mail after runtime restart without a new hook or mail', async () => {
+  await restartWaitingHome()
+  expect(pointerWrites()).toHaveLength(1)
+  expect(enterWrites()).toHaveLength(1)
+  expect((await settled(fixture.read('msg_home_ask'))).isError).not.toBe(true)
+  expect(fixture.db.getMessageById('msg_home_ask')?.read).toBe(1)
+  await pace()
+  expect(pointerWrites()).toHaveLength(1)
+  expect(enterWrites()).toHaveLength(1)
+})
+
+it('retries waiting bot CLI Home mail when the session store returns after terminal reattachment', async () => {
+  await restartWaitingHome(true)
+  expect(pointerWrites()).toHaveLength(1)
+  expect(enterWrites()).toHaveLength(1)
+  expect((await settled(fixture.read('msg_home_ask'))).isError).not.toBe(true)
+  expect(fixture.db.getMessageById('msg_home_ask')?.read).toBe(1)
+})
+
+it('does not retry waiting mail on reattachment of a bot CLI session that is not Home', async () => {
+  await restartWaitingHome(true, false)
+  expect(pointerWrites()).toEqual([])
+  expect(enterWrites()).toEqual([])
 })
