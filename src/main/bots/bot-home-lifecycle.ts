@@ -11,7 +11,12 @@ export function botHomeLifecycle(
   deps: Pick<BotChatDependencies, 'bots' | 'createChat' | 'closeChat' | 'dropUnreadMail'>
 ) {
   /** Retired first, so a failure leaves the agent pointing at its old Home for the retry. */
-  const replace = async (host: BotChatHost, bot: Bot, of: BotHomeOf): Promise<string> => {
+  const replace = async (
+    host: BotChatHost,
+    bot: Bot,
+    of: BotHomeOf,
+    deferOwnerHome = false
+  ): Promise<string> => {
     // A removed or declined teammate never gets a chat made for them.
     if (!botHomeOpenable(bot, of)) {
       throw new Error('bot_not_shared')
@@ -25,6 +30,12 @@ export function botHomeLifecycle(
     }
     const sessionId = randomUUID()
     await deps.createChat(bot, sessionId, of)
+    if (deferOwnerHome) {
+      await carryQueuedMessages(host, replaced, sessionId)
+      await deps.dropUnreadMail(bot, replaced)
+      await nameNewHome(host, { ...bot, chatSessionId: sessionId }, of, sessionId, replaced)
+      return sessionId
+    }
     // Saved before anything else can fail, so the agent never loses a Home it made.
     const saved = await deps.bots.setHome(bot.id, of, sessionId)
     await carryQueuedMessages(host, replaced, sessionId)

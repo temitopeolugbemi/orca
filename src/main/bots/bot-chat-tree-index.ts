@@ -38,6 +38,7 @@ import { BotDispatchOwners } from './bot-dispatch-owners'
 export type BotChatTreeIndexDeps = {
   bots: () => readonly Bot[]
   records: () => AgentSessionRecordReader | null
+  cliBotId?: (sessionId: string) => string | undefined
   db: () => OrchestrationDb
   backgroundRuns: BotBackgroundRuns
   inputs: (bot: Bot) => BotChatInputs
@@ -207,6 +208,12 @@ export class BotChatTreeIndex {
       this.records,
       touched
     )
+    for (const { sessionId } of changes) {
+      const botId = this.deps.cliBotId?.(sessionId)
+      if (botId) {
+        touched.add(botId)
+      }
+    }
     if (touched.size > 0) {
       this.tell({ botIds: [...touched], kinds: ['chats'] })
     }

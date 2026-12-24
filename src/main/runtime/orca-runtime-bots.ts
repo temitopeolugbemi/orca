@@ -64,6 +64,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
 
   readonly bots = new BotController({
     getStore: () => this.store,
+    notifyBotHomeChanged: (botId) => this.notifyBotsChanged({ botIds: [botId], kinds: ['chats'] }),
     notifyBotsWritten: (catalogChanged) => {
       this.botChatTreeIndex?.botCatalogChanged()
       if (catalogChanged) {

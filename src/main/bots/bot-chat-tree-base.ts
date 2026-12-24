@@ -2,50 +2,36 @@
 // chats its records name and the Dispatches they started. The index keeps one per bot between reads;
 // a full build from every record is the same function, and the index's oracle.
 import { teammateHomeTitlesBySession } from '../runtime/agent-session/records/agent-session-record-home-names'
-import { botChatPreviewText } from '../../shared/bots/bot-chat-preview-text'
 import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { defaultAgentChatLabel } from '../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import type { BotChatOrigin, BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
-import { HOME_CHAT_TITLE } from '../../shared/bots/bot-chat-tree-model'
 import { botHomeRoots, botHomes, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import {
-  isOrcaSessionId,
-  type OrcaSessionId
-} from '../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   resolveLineageRunningSession,
-  type AgentSessionRecordReader,
-  type LineageRunningSession
+  type AgentSessionRecordReader
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import {
-  addressableSessionParty,
-  structuredSessionMailReachWith
-} from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import {
-  readSessionParties,
-  type SessionPartyReader
-} from '../runtime/orchestration/addressing/session-party-reader'
-import { botChatRecordEmpty, botChatRecordRow } from '../runtime/rpc/methods/bots-chats'
+import { readSessionParties } from '../runtime/orchestration/addressing/session-party-reader'
+import { botChatRecordRow } from '../runtime/rpc/methods/bots-chats'
 import { automationRuns, type BotActivityHost } from './bot-activity-host'
 import { isBotBackgroundRun, type BotBackgroundRuns } from './bot-background-run-records'
 import { BotDispatchPlacement } from './bot-chat-dispatches'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { terminalRunChatId } from './bot-chat-tree-rows'
-
-// As the chat tabs name an unnamed chat; a host string, like the tab titles it stands beside.
-const NEW_CHAT_TITLE = 'New chat'
+import type { BotHomeSession } from '../../shared/bots/bot-home-session'
+import { botChatBaseChatOfRow } from './bot-chat-tree-record'
 
 /** What, besides its records, a bot's chats come from: its links, automations and their runs. */
 export type BotChatInputs = {
   bot: Bot
+  ownerHome?: BotHomeSession | null
   workspaceId: string
   links: readonly ExternalConversationLink[]
   automationById: ReadonlyMap<string, Automation>
@@ -78,6 +64,7 @@ export function botChatInputsKey(inputs: BotChatInputs): string {
   return JSON.stringify([
     bot.folderWorkspaceId,
     botHomes(bot).map((home) => home.sessionId),
+    ...(inputs.ownerHome !== undefined ? [inputs.ownerHome] : []),
     // Teammate Homes are titled at read time; a title change must rebuild what was built from it.
     [...teammateHomeTitlesBySession(bot)],
     activeRuns.map((run) => [
@@ -100,7 +87,16 @@ export function botChatInputsKey(inputs: BotChatInputs): string {
 // `liveSessionId`: the lineage's live session, when a /clear moved the chat past its own.
 export type BotChatBaseChat = Pick<
   BotChatTreeChat,
-  'chatId' | 'origin' | 'originLabel' | 'lastActiveAt' | 'preview' | 'liveSessionId' | 'closed'
+  | 'chatId'
+  | 'kind'
+  | 'sessionLive'
+  | 'ownerChat'
+  | 'origin'
+  | 'originLabel'
+  | 'lastActiveAt'
+  | 'preview'
+  | 'liveSessionId'
+  | 'closed'
 > & {
   /** The owner's Home Chat: owner-only work (extras, handed workspaces) binds to it alone. */
   home: boolean
@@ -120,6 +116,7 @@ export type BotChatBaseContext = { db: OrchestrationDb; backgroundRuns: BotBackg
 /** A built base, with what it takes to change one chat or one Dispatch in place. */
 export type BotChatBaseBuild = {
   inputsKey: string
+  ownerHome?: BotHomeSession | null
   chats: Map<string, BotChatBaseChat>
   /** The session ids the chats were read from, each the latest of its lineage. */
   sessionOfChat: Map<string, string>
@@ -131,8 +128,11 @@ export type BotChatBaseBuild = {
   originBySessionId: ReadonlyMap<string, { origin: BotChatOrigin; label?: string; title?: string }>
 }
 
-type BotChatRecordRow = NonNullable<ReturnType<typeof botChatRecordRow>>
-type BotChatBasePartial = Pick<BotChatBaseBuild, 'rootOf' | 'homeRoots' | 'originBySessionId'>
+export type BotChatRecordRow = NonNullable<ReturnType<typeof botChatRecordRow>>
+export type BotChatBasePartial = Pick<
+  BotChatBaseBuild,
+  'rootOf' | 'homeRoots' | 'originBySessionId' | 'ownerHome'
+>
 
 /** The row a record lists as, or null for none of the bot's (another home, cleared into a successor, a
  *  background run). */
@@ -167,49 +167,6 @@ export function botChatBaseChat(
         build
       )
     : null
-}
-
-function botChatBaseChatOfRow(
-  parties: SessionPartyReader,
-  store: AgentSessionRecordReader,
-  record: AgentSessionConversationView,
-  row: BotChatRecordRow,
-  /** The chat's lineage walked once, for its live session and its end. */
-  running: LineageRunningSession,
-  build: BotChatBasePartial
-): BotChatBaseChat {
-  const live = running.kind === 'unverifiable' ? null : running.record
-  // Only a chat that truly ended is closed: one on another host or behind an unverifiable /clear is not.
-  const root = store.getRecord(row.id)
-  const reach = {
-    running: () => running,
-    addressable: (id: OrcaSessionId) => Boolean(addressableSessionParty(id, parties))
-  }
-  const closed = root ? structuredSessionMailReachWith(reach, store, root).kind === 'ended' : false
-  // Only the owner's Home is the Home row here; a teammate's lists by its own name until a viewer's
-  // projection makes it theirs.
-  const ownerHome = row.homeOf === 'owner'
-  const origin = ownerHome ? { origin: 'home' as const } : build.originBySessionId.get(row.id)
-  const preview = botChatPreviewText(row.lastSaid ?? row.lastAsked ?? '')
-  return {
-    chatId: row.id,
-    home: ownerHome,
-    ...(row.homeOf ? { whoseHome: row.homeOf } : {}),
-    title: ownerHome
-      ? HOME_CHAT_TITLE
-      : row.title ||
-        origin?.title ||
-        // An unnamed chat keeps the name its tab gave it once the tab closes.
-        (root ? defaultAgentChatLabel(root.provider) : NEW_CHAT_TITLE),
-    origin: origin?.origin ?? 'side',
-    ...(origin && 'label' in origin && origin.label ? { originLabel: origin.label } : {}),
-    lastActiveAt: row.lastActivityAt,
-    ...(preview ? { preview } : {}),
-    paneKey: chatPaneKey(live?.sessionId ?? row.id),
-    ...(live && live.sessionId !== row.id ? { liveSessionId: live.sessionId } : {}),
-    closed,
-    empty: !origin && !row.homeOf && record.sessionId === row.id && botChatRecordEmpty(record)
-  }
 }
 
 /** Builds a bot's base from the records in its home; the full build passes every record. */
@@ -250,7 +207,12 @@ export function buildBotChatBase(
   )
   const chats = new Map<string, BotChatBaseChat>()
   const sessionOfChat = new Map<string, string>()
-  const partial = { rootOf, homeRoots, originBySessionId }
+  const partial = {
+    rootOf,
+    homeRoots,
+    originBySessionId,
+    ...('ownerHome' in inputs ? { ownerHome: inputs.ownerHome } : {})
+  }
   if (store) {
     const rows = homeRecords.flatMap((record) => {
       const row = botChatBaseRow(ctx, inputs.bot, record, partial)
@@ -317,6 +279,7 @@ export function buildBotChatBase(
   }).walk(ctx.db)
   return {
     inputsKey: botChatInputsKey(inputs),
+    ...('ownerHome' in inputs ? { ownerHome: inputs.ownerHome } : {}),
     chats,
     sessionOfChat,
     sessionByPaneKey,

@@ -101,7 +101,7 @@ export function botChatTreeForViewer(
       return [wire]
     }
     if (sameBotHome(of, viewer.person)) {
-      return [{ ...wire, origin: 'home', title: HOME_CHAT_TITLE }]
+      return [{ ...wire, origin: 'home', title: wire.kind === 'cli' ? 'Home' : HOME_CHAT_TITLE }]
     }
     // Another's Home not made yet shows only while a closed chat's worker runs under it.
     if (isUnmadeHome(chat.chatId) && chat.runningTotal === 0) {

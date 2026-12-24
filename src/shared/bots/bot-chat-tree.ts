@@ -49,6 +49,11 @@ export type BotChatWhose = 'owner' | BotChatPerson
 
 export type BotChatTreeChat = {
   chatId: string
+  kind?: 'chat' | 'cli'
+  /** CLI lifetime; `live` remains the row's activity status. */
+  sessionLive?: boolean
+  /** The owner's Chat, which keeps room workers even when another session is Home. */
+  ownerChat?: true
   title: string
   origin: BotChatOrigin
   /** The thread's place or the automation's name, e.g. '#orca'. */
@@ -163,7 +168,12 @@ export function chatFoldCounts(chat: BotChatTreeChat): ChatFoldCounts | null {
 /** Delete chat's rows: a terminal-only run has no chat, and a live Home (the viewer's own, or another
  *  person's by `homeOf`), where the agent's mail and connectors land, stays. */
 export function botChatOffersDelete(chat: BotChatTreeChat): boolean {
-  return !chat.run && !((chat.origin === 'home' || chat.homeOf !== undefined) && !chat.closed)
+  return (
+    !chat.ownerChat &&
+    chat.kind !== 'cli' &&
+    !chat.run &&
+    !((chat.origin === 'home' || chat.homeOf !== undefined) && !chat.closed)
+  )
 }
 
 /** Each client's `t`: the desktop's and the phone's both fit. */
@@ -225,7 +235,9 @@ export function normalizeBotChatFolds(value: unknown): Record<string, BotChatFol
  *  past the room's shown page stay out: Home's Show more reads only Home's. */
 export function botOwnChatTree<T extends BotChatTreeRead>(tree: T): T {
   const rooms = tree.chats.filter((chat) => isBotGroupMemberSession(chat.chatId))
-  const home = tree.chats.find((chat) => chat.origin === 'home' && !chat.closed)
+  const home = tree.chats.some((chat) => chat.kind !== undefined)
+    ? tree.chats.find((chat) => chat.ownerChat)
+    : tree.chats.find((chat) => chat.origin === 'home' && !chat.closed)
   if (rooms.length === 0 || !home) {
     return tree
   }

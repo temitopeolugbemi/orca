@@ -17,5 +17,6 @@ export async function saveBotHome(
     throw error
   })
   deps.notifyBotsWritten(false)
+  deps.notifyBotHomeChanged?.(botId)
   return next
 }

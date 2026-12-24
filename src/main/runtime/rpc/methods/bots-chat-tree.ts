@@ -11,7 +11,7 @@ import {
 } from '../../../bots/bot-chat-tree-host'
 import { readBotOwnWork } from '../../../bots/bot-own-chat-panes'
 import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
-import { defineMethod } from '../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import {
   botChatsOfPerson,
   botShareScopeOf,
@@ -23,8 +23,20 @@ import {
   hostChatId,
   type BotChatTreeViewer
 } from '../../../bots/bot-chat-tree-viewer'
-import type { RpcContext } from '../core'
 import type { BotChatHostWork } from '../../../bots/team-share/bot-share-chats'
+import { assertBotCliSessionOwner } from '../../../bots/bot-cli-session-access'
+
+function ownerSessions(context: RpcContext): boolean {
+  try {
+    assertBotCliSessionOwner(context)
+    return true
+  } catch (error) {
+    if (error instanceof InvalidArgumentError) {
+      return false
+    }
+    throw error
+  }
+}
 
 /** Each Home's person and every Dispatch under each chat, by host chat id, as the host tree has them. */
 function hostWorkOf(parts: BotChatTreeParts): BotChatHostWork {
@@ -72,7 +84,11 @@ export const BOT_CHAT_TREE_METHODS = [
         params.chatId === undefined
           ? params
           : { ...params, chatId: hostChatId(params.chatId, viewer.person) }
-      const parts = await readSharedBotChatTreeParts(runtime, read)
+      const parts = await readSharedBotChatTreeParts(
+        runtime,
+        read,
+        !bot?.shareViewer && ownerSessions(context)
+      )
       const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
       return withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts))
     }

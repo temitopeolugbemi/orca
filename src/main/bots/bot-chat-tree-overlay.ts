@@ -26,11 +26,17 @@ export function overlayBotChats(
       const status = live.rowByPaneKey.get(chat.paneKey)
       return {
         chatId: chat.chatId,
+        ...(chat.kind ? { kind: chat.kind } : {}),
+        ...(chat.sessionLive !== undefined ? { sessionLive: chat.sessionLive } : {}),
+        ...(chat.ownerChat ? { ownerChat: true } : {}),
         ...(chat.whoseHome ? { whoseHome: chat.whoseHome } : {}),
-        title: chat.whoseHome ? chat.title : live.tabTitles.get(chat.chatId) || chat.title,
+        title:
+          chat.whoseHome || chat.ownerChat
+            ? chat.title
+            : live.tabTitles.get(chat.chatId) || chat.title,
         origin: chat.origin,
         ...(chat.originLabel ? { originLabel: chat.originLabel } : {}),
-        live: chatLive(status),
+        live: chat.kind === 'cli' && chat.closed ? 'idle' : chatLive(status),
         ...(chat.liveSessionId ? { liveSessionId: chat.liveSessionId } : {}),
         lastActiveAt: chat.lastActiveAt,
         // The desktop window's read verdict, so the phone shows what it shows; a desktop re-reads against its own acks.

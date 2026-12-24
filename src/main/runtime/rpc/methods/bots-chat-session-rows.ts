@@ -7,10 +7,11 @@ import { botCliSessionRecords } from '../../../bots/bot-cli-session-input'
 import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { InvalidArgumentError, type RpcContext } from '../core'
+import { botHomeSession } from '../../../../shared/bots/bot-home-session'
 
 export function ownerBotSessionRows(
   context: RpcContext,
-  bot: Pick<Bot, 'id' | 'home'>,
+  bot: Pick<Bot, 'id' | 'home' | 'chatSessionId' | 'shares' | 'shareViewer'>,
   chats: BotChatRow[],
   callerSessionId: string | null,
   all: boolean
@@ -24,7 +25,7 @@ export function ownerBotSessionRows(
     throw error
   }
   const root = createCanonicalOrcaSessionResolver(readAgentSessionRecordStore())
-  const home = bot.home
+  const home = botHomeSession(bot)
   const homeId =
     home?.kind === 'chat' && isOrcaSessionId(home.sessionId)
       ? root(home.sessionId)

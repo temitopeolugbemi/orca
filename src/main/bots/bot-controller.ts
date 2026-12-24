@@ -4,6 +4,7 @@ import {
   type BotEdit,
   type BotStore,
   persistBotStore,
+  saveBotChatHome,
   requireBotStore,
   requireStoredBot
 } from './bot-controller-store'
@@ -36,7 +37,7 @@ import {
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import { withBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { saveBotHome, type BotHomeSession } from './bot-home-store'
 
 /** Where a new bot came from, kept on its record. */
@@ -47,6 +48,7 @@ export type BotControllerDependencies = {
   /** A bot record was saved or removed; `catalogChanged` when its home workspace was added, renamed
    *  or removed with it, which the project catalog also announces. */
   notifyBotsWritten: (catalogChanged: boolean) => void
+  notifyBotHomeChanged?: (botId: string) => void
   /** The project-group controller's own create, so path checks match any folder workspace's. */
   createFolderWorkspace: (input: BotsHomeCreateInput) => Promise<FolderWorkspace>
   /** Ends the work held in the workspace (terminals, agent status) before it is forgotten. */
@@ -285,21 +287,14 @@ export class BotController {
 
   /** Not a user edit: the Chat module names which session is that person's Home Chat. Throws
    *  bot_not_shared, writing nothing, once a teammate's share is gone. */
-  setHome(botId: string, of: BotHomeOf, sessionId: string): Promise<Bot> {
+  setHome(botId: string, of: BotHomeOf, sessionId: string, moveOwnerHome = false): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const bot = requireStoredBot(store, botId)
-      const next: Bot = { ...bot, ...withBotHome(bot, of, sessionId), updatedAt: Date.now() }
-      store.saveBot(next)
-      // Recovery must find the same Home when its kickoff outlived a lost reply or restart.
-      if (bot.remoteOfferKickoff && bot.firstRun) {
-        await persistBotStore(store).catch((error: unknown) => {
-          store.saveBot(bot)
-          throw error
-        })
-      }
+      const next = await saveBotChatHome(store, bot, of, sessionId, moveOwnerHome)
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(false)
+      this.deps.notifyBotHomeChanged?.(botId)
       return next
     })
   }

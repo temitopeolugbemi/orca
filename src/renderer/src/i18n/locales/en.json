@@ -31972,6 +31972,7 @@
       "search": "Search chats and workers",
       "empty": "Side chats, Slack and Linear threads and automation runs show up here, each with the workers it starts.",
       "home": "Home Chat",
+      "chat": "Chat",
       "handedOverInline": "handed over",
       "fromClosedChatInline": "from closed chat",
       "newTag": "New",

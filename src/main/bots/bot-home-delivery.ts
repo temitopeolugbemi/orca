@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { botChatSessions } from './bot-chat-session'
-import { routeBotHome } from './bot-home-routing'
+import { changeOwnerHome, routeBotHome } from './bot-home-routing'
 import { botDeliveryBody, type BotChatSender, type BotRunFields } from './bot-chat-delivery'
 import { deliverBotCliHome } from './bot-cli-home-delivery'
 import { assertBotRunWanted } from './bot-run-message-body'
@@ -82,6 +82,10 @@ export function routeBotHomeDeliveries(
     )
   return {
     ...chats,
+    reset: (botId: string, of: BotHomeOf) =>
+      of === 'owner'
+        ? changeOwnerHome(runtime, botId, () => chats.reset(botId, of))
+        : chats.reset(botId, of),
     withHome,
     ensureHome: (botId: string, of: BotHomeOf) => withHome(botId, of, (id) => id),
     sendToChat,

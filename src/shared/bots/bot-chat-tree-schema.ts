@@ -76,6 +76,9 @@ const workerSchema = lazyZodSchema(() =>
 const chatSchema = lazyZodSchema(() =>
   z.looseObject({
     chatId: z.string(),
+    kind: salvagedOptional('kind', z.enum(['chat', 'cli'])),
+    sessionLive: salvagedOptional('sessionLive', z.boolean()),
+    ownerChat: salvagedOptional('ownerChat', z.literal(true)),
     title: z.string(),
     // A newer origin draws as a side chat.
     origin: openEnum(ORIGINS, 'side'),

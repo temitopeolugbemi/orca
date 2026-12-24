@@ -1,6 +1,7 @@
 import type { Bot } from '../../shared/bot-types'
 import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
+import { withBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
@@ -57,6 +58,31 @@ export async function saveBotChatSession(
   store.saveBot(next)
   // Recovery must find the same Home when its kickoff outlived a lost reply or restart.
   if (bot.remoteOfferKickoff && bot.firstRun) {
+    await persistBotStore(store).catch((error: unknown) => {
+      store.saveBot(bot)
+      throw error
+    })
+  }
+  return next
+}
+
+export async function saveBotChatHome(
+  store: BotStore,
+  bot: Bot,
+  of: BotHomeOf,
+  sessionId: string,
+  moveOwnerHome: boolean
+): Promise<Bot> {
+  const moving = moveOwnerHome && of === 'owner' && !bot.shareViewer
+  const next: Bot = {
+    ...bot,
+    ...withBotHome(bot, of, sessionId),
+    ...(moving && bot.home ? { home: { kind: 'chat' as const, sessionId } } : {}),
+    updatedAt: Date.now()
+  }
+  store.saveBot(next)
+  // Recovery must find the same Home when its kickoff outlived a lost reply or restart.
+  if (moving || (bot.remoteOfferKickoff && bot.firstRun)) {
     await persistBotStore(store).catch((error: unknown) => {
       store.saveBot(bot)
       throw error

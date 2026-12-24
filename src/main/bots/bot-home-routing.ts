@@ -144,7 +144,11 @@ export function revertEndedBotCliHome(runtime: OrcaRuntimeService, ended: AgentS
   })
 }
 
-function changeOwnerHome<T>(runtime: OrcaRuntimeService, botId: string, work: () => Promise<T>) {
+export function changeOwnerHome<T>(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  work: () => Promise<T>
+) {
   const key = `${botId}:owner`
   const pending = runKeyedSerializedOperation(state(queues, runtime), key, work)
   state(switches, runtime).set(key, pending)

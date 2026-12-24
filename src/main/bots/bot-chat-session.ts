@@ -135,8 +135,15 @@ export function botChatSessions(deps: BotChatDependencies) {
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
-      const sessionId = await runKeyedSerializedOperation(queues, key, () => replace(host, bot, of))
-      return shown(host, bot, of, sessionId)
+      const moving = of === 'owner' && !bot.shareViewer
+      const sessionId = await runKeyedSerializedOperation(queues, key, () =>
+        replace(host, bot, of, moving)
+      )
+      await shown(host, bot, of, sessionId)
+      if (moving) {
+        await deps.bots.setHome(bot.id, of, sessionId, true)
+      }
+      return sessionId
     })
 
   /** Holds `key` through admission only: the agent's start and the dispatch settle after it, so
