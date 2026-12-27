@@ -3,6 +3,15 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { BotChatTreeChat, BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { chat, clickText, fixtureFor, HOUR, NOW, worker } from './bot-sidebar-entry-fixture'
+import {
+  CLI_HOME_SESSION_ID,
+  fixtureCliHomeRows
+} from '../../component-fixtures/fixture-bot-cli-home'
+
+export const cliHome = fixtureFor(fixtureCliHomeRows('home'), {}, false, undefined, {
+  kind: 'cli',
+  sessionId: CLI_HOME_SESSION_ID
+})
 
 const HOME_WORKERS = [
   worker('paired-bots-relay-auth', 'needs-you'),

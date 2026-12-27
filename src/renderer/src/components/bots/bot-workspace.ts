@@ -16,7 +16,9 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
-import { isBotHomeTab, type HostlessChatsAreLocal } from '../../../../shared/bots/bot-home-tab'
+import type { HostlessChatsAreLocal } from '../../../../shared/bots/bot-home-tab'
+import { isDesktopBotHomeTab } from './bot-home-tab-address'
+import { desktopBotHome } from './desktop-bot-home'
 import {
   resolveWorkspaceAgent,
   workspaceMayHaveAgent,
@@ -115,7 +117,10 @@ export function useBotGroupForWorkspace(workspaceId: string | null): BotGroup | 
 
 /** The bot's Chat, shown as its Home tab, which stays open for the life of the bot. */
 export function isBotChatSession(bots: readonly Bot[], sessionId: string): boolean {
-  return bots.some((bot) => bot.chatSessionId === sessionId)
+  return bots.some((bot) => {
+    const home = desktopBotHome(bot)
+    return home?.kind === 'chat' && home.sessionId === sessionId
+  })
 }
 
 /** Whether `tab` is the locked Home of the workspace that holds it, as its row shows it; with agents off there is no Home. */
@@ -125,7 +130,8 @@ export function isBotChatTab(
 ): boolean {
   return (
     readBotsEnabled() &&
-    isBotHomeTab(
+    tab.contentType === 'agent-session' &&
+    isDesktopBotHomeTab(
       tab,
       findBotForChatTab(
         readBots(),

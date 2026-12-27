@@ -1,7 +1,7 @@
 import { captureTerminalPaneNoticeRetirement } from '../../mounting/terminal-pane-notice-retirement'
 import { useTerminalSelectionSearch } from '../../search/use-terminal-selection-search'
 import { useCallback, useEffect, useRef } from 'react'
-import { onActiveTerminalPaneCloseRequest } from './request-active-terminal-pane-close'
+import { useActiveTerminalPaneCloseRequest } from './request-active-terminal-pane-close'
 import { registerMountedTerminalLeafCloser } from './mounted-terminal-leaf-close-registry'
 import { closeTerminalTab } from '../../../terminal/tab-lifecycle/terminal-tab-actions'
 import { useAppStore } from '../../../../store/index'
@@ -21,8 +21,12 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-la
 import { sendUserPaneCloseToLayoutOwner } from './layout-owner-pane-close-command'
 import type { TerminalTabCloseIntent } from '../../../terminal/tab-lifecycle/terminal-tab-close-intent'
 import type { useTerminalPaneTabDetachActions } from '../detach/use-terminal-pane-tab-detach-actions'
+import {
+  guardBotCliHomePaneClose,
+  type TerminalPaneCloseBindings
+} from '../../../bots/bot-cli-home-pane-close'
 
-export function useTerminalPaneCloseActions(controller: TerminalPaneBindingController) {
+export function useTerminalPaneCloseActions(controller: TerminalPaneCloseBindings) {
   const confirmedCloseRef = useRef<(() => void) | null>(null)
   const {
     clearSessionRestoredBannerForPane,
@@ -40,7 +44,12 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
   } = controller
   // The window's half of a split pane's close: its transport, status and pane go.
   const closePaneLocally = useCallback(
-    (paneId: number, committedLeafId: string | undefined, reason: TerminalTabCloseIntent) => {
+    (
+      paneId: number,
+      committedLeafId: string | undefined,
+      reason: TerminalTabCloseIntent,
+      closeLastPane?: () => void
+    ) => {
       const manager = managerRef.current
       // Why the pane check: main's answer can land after the pane already went.
       if (!manager || (committedLeafId && manager.getLeafId(paneId) !== committedLeafId)) {
@@ -48,7 +57,11 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
       }
       // A sibling went while main answered: this pane is now the tab's last, so its close closes the tab.
       if (committedLeafId && manager.getPanes().length <= 1) {
-        onCloseTab(reason)
+        if (closeLastPane) {
+          closeLastPane()
+        } else {
+          onCloseTab(reason)
+        }
         return
       }
       const ptyId = paneTransportsRef.current.get(paneId)?.getPtyId() ?? null
@@ -104,13 +117,14 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
     ]
   )
   const executeClosePane = useCallback(
-    (paneId: number, reason: TerminalTabCloseIntent) => {
+    (paneId: number, reason: TerminalTabCloseIntent, closeLastPane?: () => void) => {
       const manager = managerRef.current
       if (!manager) {
         return
       }
+      const closeTab = closeLastPane ?? (() => onCloseTab(reason))
       if (manager.getPanes().length <= 1) {
-        onCloseTab(reason)
+        closeTab()
         return
       }
       const leafId = manager.getLeafId(paneId)
@@ -136,14 +150,15 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
           {
             onAcceptedClose: retireNotice,
             getManager: () => managerRef.current,
-            closeTab: () => onCloseTab(reason),
-            closePaneLocally: (id, committedLeafId) => closePaneLocally(id, committedLeafId, reason)
+            closeTab,
+            closePaneLocally: (id, committedLeafId) =>
+              closePaneLocally(id, committedLeafId, reason, closeTab)
           }
         )
       ) {
         return
       }
-      closePaneLocally(paneId, undefined, reason)
+      closePaneLocally(paneId, undefined, reason, closeTab)
     },
     [closePaneLocally, onCloseTab, tabId, worktreeId, managerRef, paneTransportsRef]
   )
@@ -152,9 +167,20 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
     [tabId, managerRef]
   )
   const handleRequestClosePane = useCallback(
-    (paneId: number) => {
+    (paneId: number, checkedSessionId?: string): void => {
       if ((managerRef.current?.getPanes().length ?? 0) <= 1) {
         executeClosePane(paneId, 'user')
+        return
+      }
+      if (
+        guardBotCliHomePaneClose(
+          controller,
+          paneId,
+          executeClosePane,
+          handleRequestClosePane,
+          checkedSessionId
+        )
+      ) {
         return
       }
       const transport = paneTransportsRef.current.get(paneId)
@@ -221,17 +247,7 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
     [executeClosePane, getCloseDialogCopyKind]
   )
 
-  const closeActivePane = useCallback((): void => {
-    const manager = managerRef.current
-    const pane = manager?.getActivePane() ?? manager?.getPanes()[0]
-    if (pane) {
-      handleRequestClosePane(pane.id)
-    }
-  }, [handleRequestClosePane, managerRef])
-  useEffect(
-    () => onActiveTerminalPaneCloseRequest(tabId, closeActivePane),
-    [closeActivePane, tabId]
-  )
+  useActiveTerminalPaneCloseRequest(tabId, managerRef, handleRequestClosePane)
   const closeLeafById = useCallback(
     (leafId: string): boolean => {
       const manager = managerRef.current

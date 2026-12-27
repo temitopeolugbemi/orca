@@ -83,13 +83,17 @@ export function botRowLimit(
   line: BotRowLine | null,
   busy: boolean,
   chatSessionId: string | null | undefined,
-  t: Translate
+  t: Translate,
+  homeLabel?: string
 ): BotRowLimit | null {
   if (!stop || busy || (line && LIVE_LINES.has(line.kind))) {
     return null
   }
   return {
-    place: stop.sessionId === chatSessionId ? t('bots.chats.home', 'Home Chat') : stop.name,
+    place:
+      stop.sessionId === chatSessionId
+        ? (homeLabel ?? t('bots.chats.home', 'Home Chat'))
+        : stop.name,
     stop
   }
 }

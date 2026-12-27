@@ -10,12 +10,12 @@ import { nameNewHome } from './bot-home-chat-name'
 export function botHomeLifecycle(
   deps: Pick<BotChatDependencies, 'bots' | 'createChat' | 'closeChat' | 'dropUnreadMail'>
 ) {
-  /** Retired first, so a failure leaves the agent pointing at its old Home for the retry. */
+  /** Retired first; creation failure keeps the old pointers, later failures keep the new Home. */
   const replace = async (
     host: BotChatHost,
     bot: Bot,
     of: BotHomeOf,
-    deferOwnerHome = false
+    moveOwnerHome = false
   ): Promise<string> => {
     // A removed or declined teammate never gets a chat made for them.
     if (!botHomeOpenable(bot, of)) {
@@ -30,14 +30,8 @@ export function botHomeLifecycle(
     }
     const sessionId = randomUUID()
     await deps.createChat(bot, sessionId, of)
-    if (deferOwnerHome) {
-      await carryQueuedMessages(host, replaced, sessionId)
-      await deps.dropUnreadMail(bot, replaced)
-      await nameNewHome(host, { ...bot, chatSessionId: sessionId }, of, sessionId, replaced)
-      return sessionId
-    }
     // Saved before anything else can fail, so the agent never loses a Home it made.
-    const saved = await deps.bots.setHome(bot.id, of, sessionId)
+    const saved = await deps.bots.setHome(bot.id, of, sessionId, moveOwnerHome)
     await carryQueuedMessages(host, replaced, sessionId)
     await deps.dropUnreadMail(bot, replaced)
     await nameNewHome(host, saved, of, sessionId, replaced)

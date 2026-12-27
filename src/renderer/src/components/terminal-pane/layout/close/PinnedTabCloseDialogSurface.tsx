@@ -25,6 +25,7 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
 
   const tabLabel = request?.tabLabel.trim()
   const unsentNotes = request?.unsentNotes === true
+  const botCliHome = request?.botCliHome === true
 
   // Reset new requests before paint without reviving a cancelled request’s checkbox state.
   if (request !== previousRequest) {
@@ -35,7 +36,7 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
   }
 
   const handleConfirm = (): void => {
-    if (dontAskAgain) {
+    if (dontAskAgain && !botCliHome) {
       void updateSettings({ confirmClosePinnedTab: false })
     }
     confirmPinnedTabClose()
@@ -53,26 +54,33 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
       <DialogContent className="max-w-sm" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="text-sm">
-            {unsentNotes
-              ? t(
-                  'auto.components.terminal.pane.PinnedTabCloseDialog.unsent_notes_title',
-                  'Discard unsent notes?'
-                )
-              : t(
-                  'auto.components.terminal.pane.PinnedTabCloseDialog.6c190f295a',
-                  'Close pinned tab?'
-                )}
+            {botCliHome
+              ? t('bots.closeCliHome.title', 'Close CLI Home?')
+              : unsentNotes
+                ? t(
+                    'auto.components.terminal.pane.PinnedTabCloseDialog.unsent_notes_title',
+                    'Discard unsent notes?'
+                  )
+                : t(
+                    'auto.components.terminal.pane.PinnedTabCloseDialog.6c190f295a',
+                    'Close pinned tab?'
+                  )}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            {unsentNotes
+            {botCliHome
               ? t(
-                  'auto.components.terminal.pane.PinnedTabCloseDialog.unsent_notes_description',
-                  "This tab has notes you haven't sent. Closing it discards them."
+                  'bots.closeCliHome.description',
+                  'Closing ends this CLI session. Home goes back to the Chat.'
                 )
-              : t(
-                  'auto.components.terminal.pane.PinnedTabCloseDialog.0d1963f4a6',
-                  'This tab is pinned. Are you sure you want to close it?'
-                )}
+              : unsentNotes
+                ? t(
+                    'auto.components.terminal.pane.PinnedTabCloseDialog.unsent_notes_description',
+                    "This tab has notes you haven't sent. Closing it discards them."
+                  )
+                : t(
+                    'auto.components.terminal.pane.PinnedTabCloseDialog.0d1963f4a6',
+                    'This tab is pinned. Are you sure you want to close it?'
+                  )}
           </DialogDescription>
         </DialogHeader>
         {tabLabel ? (
@@ -80,7 +88,7 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
             {tabLabel}
           </p>
         ) : null}
-        {unsentNotes ? null : (
+        {unsentNotes || botCliHome ? null : (
           <div className="flex items-center gap-2">
             <Checkbox
               id={checkboxId}
@@ -100,7 +108,9 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
             {t('auto.components.terminal.pane.PinnedTabCloseDialog.0b38ee2f86', 'Cancel')}
           </Button>
           <Button type="button" variant="destructive" size="sm" autoFocus onClick={handleConfirm}>
-            {t('auto.components.terminal.pane.PinnedTabCloseDialog.c337c9d75c', 'Close')}
+            {botCliHome
+              ? t('bots.closeCliHome.confirm', 'Close CLI session')
+              : t('auto.components.terminal.pane.PinnedTabCloseDialog.c337c9d75c', 'Close')}
           </Button>
         </DialogFooter>
       </DialogContent>

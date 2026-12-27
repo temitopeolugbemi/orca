@@ -1,5 +1,5 @@
 import { usePairedActivityRefresh } from './use-paired-activity-refresh'
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
@@ -22,7 +22,8 @@ export {
   type BotReadSettled
 } from './bot-host-read-store'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { useCachedBotHomePaneKey } from './use-cached-bot-home-pane-key'
+import { isLocalBotOwner } from './desktop-bot-home'
 
 const NO_SUBSCRIPTION = (): (() => void) => () => {}
 /** The changes the store sees first: a read of none of them (items) re-reads on its host's notices only. */
@@ -62,17 +63,20 @@ export function useBotHostRead<T, S = T>(
   const hostId = bot?.hostId ?? null
   const key = bot ? botRefKey(bot) : null
   const workspaceId = bot ? folderWorkspaceKey(bot.folderWorkspaceId) : null
-  const chatSessionId = bot?.chatSessionId ?? null
-  const statusPaneKey = useMemo(
-    () => (chatSessionId ? chatPaneKey(chatSessionId) : null),
-    [chatSessionId]
-  )
+  const statusPaneKey = useCachedBotHomePaneKey(bot)
   // A new chat, thread or turn of the Home chat re-reads at once, for a read that shows them.
   const followsChats = read.kinds.some((kind) => CHAT_KINDS.includes(kind))
+  const followsCli = bot !== null && isLocalBotOwner(bot)
   const chatsKey = useAppStore((s) =>
     followsChats && workspaceId
       ? (s.unifiedTabsByWorktree[workspaceId] ?? [])
-          .flatMap((tab) => (tab.contentType === 'agent-session' ? [tab.entityId] : []))
+          .flatMap((tab) =>
+            tab.contentType === 'agent-session'
+              ? [tab.entityId]
+              : followsCli && tab.contentType === 'terminal'
+                ? [`terminal:${tab.entityId}`]
+                : []
+          )
           .join('|')
       : ''
   )
@@ -126,7 +130,7 @@ export function useBotHostRead<T, S = T>(
     return () => {
       window.removeEventListener(AUTOMATIONS_CHANGED_EVENT, reload)
     }
-  }, [read, botId, hostId, chatsKey, threadsKey, chatState, rereadHeld])
+  }, [read, botId, hostId, chatsKey, threadsKey, statusPaneKey, chatState, rereadHeld])
 
   // The host says when the bot's work changes; a hidden window reads once it shows again.
   useEffect(() => {

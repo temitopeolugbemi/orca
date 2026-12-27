@@ -65,6 +65,7 @@ export type BotRowLineInput<R> = {
    *  Look around) only count as needing the owner or working. */
   rows: readonly R[]
   chatSessionId: string | null
+  homePaneKey?: string | null
   links: readonly BotRowLineLink[]
   /** Its own side chats, once read; until then, and from an older host, they count as the rest do. */
   chats?: readonly BotRowLineChat[]
@@ -100,7 +101,12 @@ export function selectBotRowLine<R>(
   if (input.pairedServerAsk) {
     return { kind: 'permissionNeeded' }
   }
-  const chatKey = input.chatSessionId ? chatPaneKey(input.chatSessionId) : null
+  const chatKey =
+    input.homePaneKey !== undefined
+      ? input.homePaneKey
+      : input.chatSessionId
+        ? chatPaneKey(input.chatSessionId)
+        : null
   const linkByPaneKey = new Map(input.links.map((link) => [link.paneKey, link]))
   const sideChatByPaneKey = new Map((input.chats ?? []).map((chat) => [chat.paneKey, chat]))
   const candidates: { row: R; place: BotRowPlace | null }[] = []

@@ -77,9 +77,6 @@ vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', () => (
 vi.mock('@/lib/agent-session/open/chat-open-failure-toast', () => ({
   showChatOpenUnavailable: mocks.unavailable
 }))
-vi.mock('@/i18n/i18n', () => ({
-  translate: (_key: string, fallback: string) => fallback
-}))
 vi.mock('@/lib/agent-session/open/bot-link-item-target', () => ({ targetBotChatLatest: vi.fn() }))
 vi.mock('@/lib/focused-chat-workers', () => ({ selectFocusedChatTab: mocks.shownChat }))
 vi.mock('@/components/native-chat/composer/focus/native-chat-composer-focus-intent', () => ({

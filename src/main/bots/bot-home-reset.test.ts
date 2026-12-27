@@ -123,12 +123,76 @@ it('holds Home deliveries behind the new Chat save', async () => {
   expect(await settled(sending)).toMatchObject({ sessionId: fixture.sessionId })
 })
 
-it('keeps both old Home pointers when preparing the replacement Chat fails', async () => {
+it('keeps both new Home pointers and routes later mail when replacement naming fails', async () => {
   vi.spyOn(fixture.rig.host, 'setUserConversationName').mockRejectedValueOnce(
     new Error('Home preparation failed')
   )
   await expect(reset()).rejects.toThrow('Home preparation failed')
+  const next = fixture.bot.chatSessionId
+  expect(next).not.toBe(fixture.chatId)
+  expect(fixture.bot.home).toEqual({ kind: 'chat', sessionId: next })
+  expect(fixture.store.getConversation(next ?? '')).not.toBeNull()
+  expect(fixture.store.requireWritableRecord(fixture.sessionId).cli?.endedAt).toBeNull()
+  expect(await settled(homeAutomation(fixture))).toMatchObject({ sessionId: next })
+})
+
+it('keeps both old Home pointers when replacement Chat creation fails', async () => {
+  vi.spyOn(fixture.runtime, 'resolveStructuredAgentSessionCreateIntent').mockRejectedValueOnce(
+    new Error('Home creation failed')
+  )
+  await expect(reset()).rejects.toThrow('structured_agent_session_unsupported')
   expect(fixture.bot.chatSessionId).toBe(fixture.chatId)
   expect(fixture.bot.home).toEqual({ kind: 'cli', sessionId: fixture.sessionId })
   expect(fixture.store.requireWritableRecord(fixture.sessionId).cli?.endedAt).toBeNull()
+  expect(await settled(homeAutomation(fixture))).toMatchObject({ sessionId: fixture.sessionId })
+})
+
+it('keeps both new Home pointers and routes later mail when showing the replacement fails', async () => {
+  const rename = fixture.rig.host.setUserConversationName.bind(fixture.rig.host)
+  vi.spyOn(fixture.rig.host, 'setUserConversationName').mockImplementationOnce(async (...args) => {
+    const result = await rename(...args)
+    await fixture.rig.host.setSessionTabVisibility(args[0], false)
+    vi.spyOn(fixture.runtime, 'publishStructuredAgentSessionTab').mockRejectedValueOnce(
+      new Error('Home show failed')
+    )
+    return result
+  })
+  await expect(reset()).rejects.toThrow('Home show failed')
+  const next = fixture.bot.chatSessionId
+  expect(next).not.toBe(fixture.chatId)
+  expect(fixture.bot.home).toEqual({ kind: 'chat', sessionId: next })
+  expect(await settled(homeAutomation(fixture))).toMatchObject({ sessionId: next })
+})
+
+it('holds Home deliveries until replacement naming finishes after saving both pointers', async () => {
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  vi.spyOn(fixture.rig.host, 'setUserConversationName').mockImplementationOnce(async () => {
+    entered.resolve()
+    await release.promise
+    return null
+  })
+  const replacing = reset()
+  const failed = expect(replacing).rejects.toThrow('Home preparation failed')
+  await settled(entered.promise)
+  const next = fixture.bot.chatSessionId
+  const selecting = runtimeBotChats(fixture.runtime).ensureHome(fixture.bot.id, 'owner')
+  const sending = homeAutomation(fixture)
+  let delivered = false
+  let selected = false
+  void sending.then(() => (delivered = true))
+  void selecting.then(() => (selected = true))
+  await settled(vi.advanceTimersByTimeAsync(1))
+  const deliveredDuringReset = delivered
+  const selectedDuringReset = selected
+  release.reject(new Error('Home preparation failed'))
+  await failed
+  const sent = await settled(sending)
+  const selectedHome = await settled(selecting)
+  expect(selectedDuringReset).toBe(false)
+  expect(deliveredDuringReset).toBe(false)
+  expect(next).not.toBe(fixture.chatId)
+  expect(fixture.bot.home).toEqual({ kind: 'chat', sessionId: next })
+  expect(sent).toMatchObject({ sessionId: next })
+  expect(selectedHome).toBe(next)
 })

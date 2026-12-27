@@ -5,13 +5,40 @@ import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host
 import { workspaceHomeSessionId, workspaceMatchesHostedChatTab } from './workspace-agent-resolution'
 import { isPersonWorkspaceKey } from '../workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
+import { parsePaneKey } from '../workspace-layout/stable-pane-id'
+import type { BotHomeSession } from './bot-home-session'
 
 type ChatTab = Pick<Tab, 'contentType' | 'entityId'> & Partial<Pick<Tab, 'worktreeId'>>
-type HomeAgent = Pick<Bot, 'chatSessionId'> &
-  Partial<Pick<Bot, 'id' | 'shares' | 'folderWorkspaceId'>>
+export type HomeAgent = Pick<Bot, 'chatSessionId'> &
+  Partial<Pick<Bot, 'id' | 'shares' | 'folderWorkspaceId' | 'home' | 'shareViewer'>> & {
+    hostId?: ExecutionHostId
+  }
+
+export type BotHomeTabAddress = BotHomeSession & { paneKey?: string | null }
 
 /** The agent whose page holds `tab` is `bot`; Home is the chat that workspace's pointer names. */
-export function isBotHomeTab(tab: ChatTab, bot: HomeAgent | null): boolean {
+export function isBotHomeTab(
+  tab: ChatTab,
+  bot: HomeAgent | null,
+  address?: BotHomeTabAddress | null
+): boolean {
+  if (address !== undefined) {
+    if (address?.kind === 'cli') {
+      const pane = address.paneKey ? parsePaneKey(address.paneKey) : null
+      return (
+        pane !== null &&
+        tab.contentType === 'terminal' &&
+        tab.entityId === pane.tabId &&
+        bot?.folderWorkspaceId !== undefined &&
+        tab.worktreeId === folderWorkspaceKey(bot.folderWorkspaceId)
+      )
+    }
+    return (
+      address?.kind === 'chat' &&
+      tab.contentType === 'agent-session' &&
+      tab.entityId === address.sessionId
+    )
+  }
   const homeSessionId = workspaceHomeSessionId(bot, tab.worktreeId)
   return (
     homeSessionId !== null && tab.contentType === 'agent-session' && tab.entityId === homeSessionId
@@ -58,12 +85,13 @@ export function isLocalBotChatTab(
 export function isBotSideChatTab(
   tab: HostedChatTab,
   bot: HostedBotHome | null,
-  hostlessAreLocal?: HostlessChatsAreLocal
+  hostlessAreLocal?: HostlessChatsAreLocal,
+  address?: BotHomeTabAddress | null
 ): boolean {
   return (
     workspaceHomeSessionId(bot, tab.worktreeId) != null &&
     isHostedBotChatTab(tab, bot, hostlessAreLocal) &&
-    !isBotHomeTab(tab, bot)
+    !isBotHomeTab(tab, bot, address)
   )
 }
 
@@ -71,10 +99,19 @@ export function isBotSideChatTab(
 export function selectLocalBotHomeTabs(
   tabs: readonly Tab[],
   bot: HostedBotHome,
-  hostlessAreLocal?: HostlessChatsAreLocal
+  hostlessAreLocal?: HostlessChatsAreLocal,
+  address?: BotHomeTabAddress | null
 ): { home: Tab; duplicates: Tab[] } | null {
   const homes = tabs
-    .filter((tab) => isLocalBotChatTab(tab, bot, hostlessAreLocal) && isBotHomeTab(tab, bot))
+    .filter(
+      (tab) =>
+        isBotHomeTab(tab, bot, address) &&
+        (address?.kind === 'cli'
+          ? bot.hostId === LOCAL_EXECUTION_HOST_ID &&
+            (tab.executionHostId === LOCAL_EXECUTION_HOST_ID ||
+              (!tab.executionHostId && hostlessAreLocal?.() === true))
+          : isLocalBotChatTab(tab, bot, hostlessAreLocal))
+    )
     .sort(
       (left, right) =>
         Number(left.isPreview === true) - Number(right.isPreview === true) ||
@@ -82,5 +119,7 @@ export function selectLocalBotHomeTabs(
         (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
     )
   const [home, ...duplicates] = homes
-  return home && !home.isPreview ? { home, duplicates } : null
+  return home && !home.isPreview
+    ? { home, duplicates: home.contentType === 'terminal' ? [] : duplicates }
+    : null
 }

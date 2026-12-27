@@ -7,6 +7,7 @@ export type PinnedTabCloseConfirmRequest = {
   tabLabel: string
   /** Set when the prompt warns about unsent browser notes instead of a pin. */
   unsentNotes?: true
+  botCliHome?: true
   onConfirm: () => void
   onCancel?: () => void
 }

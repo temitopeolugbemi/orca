@@ -20,6 +20,7 @@ import { preparePaletteQuery } from '../../../../shared/palette-match/palette-qu
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab, useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { desktopBotHome } from './desktop-bot-home'
 import { readBotWaits, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { openBotGroup } from '@/lib/bot-group-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
@@ -278,14 +279,18 @@ function botRow(
           if (generation !== currentBotPaletteGeneration()) {
             return
           }
-          const tabId = bot.chatSessionId
-            ? structuredAgentSessionTabId(bot.chatSessionId)
-            : activeTabOf(folderWorkspaceKey(home.id))
+          const selectedHome = desktopBotHome(bot)
+          const tabId =
+            selectedHome?.kind === 'chat'
+              ? structuredAgentSessionTabId(selectedHome.sessionId)
+              : activeTabOf(folderWorkspaceKey(home.id))
           if (!tabId) {
             return
           }
           // Ask for the opened chat's composer outright, so the reveal waits on a focus that is coming.
-          requestOpenedChatFocus(tabId)
+          if (selectedHome?.kind !== 'cli') {
+            requestOpenedChatFocus(tabId)
+          }
           revealBotSidebarRowAfterOpen({
             sidebarKey: botSidebarEntryKey(bot),
             readEntry: () => readListedBot(bot),

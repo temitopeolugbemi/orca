@@ -29232,6 +29232,9 @@
     "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
   },
   "bots": {
+    "home": {
+      "draftInChat": "Draft opened in Chat because Home is a CLI session."
+    },
     "connectorBrowser": {
       "openIn": "Open in…",
       "regularBrowser": "Regular browser on this computer",
@@ -29744,6 +29747,15 @@
     "newAgentChat": "New {{agent}} Chat",
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
     "sideChatsWith": "Side chats with {{name}}",
+    "closeCliHome": {
+      "unavailable": "Could not verify this CLI Home. Try again.",
+      "title": "Close CLI Home?",
+      "description": "Closing ends this CLI session. Home goes back to the Chat.",
+      "confirm": "Close CLI session"
+    },
+    "newCliSession": {
+      "action": "New CLI session"
+    },
     "newHomeChat": {
       "action": "New Home Chat",
       "hint": "starts fresh",
@@ -31768,6 +31780,7 @@
       "disconnected": "Disconnected"
     },
     "needs": {
+      "cliHome": "{{name}}’s CLI Home",
       "access": "{{person}} asked for access",
       "chat": "Your chat with {{name}}",
       "connector": "{{name}} needs you to sign in again or fix it.",
@@ -31950,6 +31963,14 @@
       "kindGithub": "GitHub thread",
       "kindAutomation": "Automation run",
       "kindSide": "Side chat",
+      "cliHome": "CLI Home",
+      "cliSession": "CLI session",
+      "cliLive": "Live",
+      "cliEnded": "Ended",
+      "cliEndedTip": "This CLI session has ended.",
+      "cliUnavailable": "This CLI session could not be opened.",
+      "makeHome": "Make Home",
+      "homeTitle": "Home",
       "waiting": "Waiting for you",
       "closedOn": "closed {{date}}",
       "sayHi": "Say hi to {{name}}",
@@ -32029,6 +32050,7 @@
     },
     "tabs": {
       "homeDetail": "Home: the bot's main chat. Its memory, automations and requests from others land here.",
+      "cliHomeDetail": "Home: the bot's CLI session. Its automations and requests land here.",
       "sideDetail": "Side chat: a separate topic with this bot.",
       "teammateHomeDetail": "Home: your main chat with this agent. Your requests and its replies to you land here.",
       "personHomeDetail": "{{name}}’s Home: their main chat with this agent.",

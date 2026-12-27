@@ -18,7 +18,8 @@ import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { stripInlineMarkdownForToc } from '@/components/editor/markdown/navigation/markdown-toc-text'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { desktopBotHome, desktopHomeChatSessionId, isLocalBotOwner } from './desktop-bot-home'
+import { useBotHomePaneKey } from './use-bot-home-pane-key'
 import type { Bot } from '../../../../shared/bot-types'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -51,16 +52,19 @@ export function useBotRowLine(
   const t = useTranslate()
   const links = home.externalConversations ?? NO_LINKS
   const chats = useBotOwnChats(bot.paused ? null : bot)
+  const homePaneKey = useBotHomePaneKey(bot.paused ? null : bot)
+  const homeSession = desktopBotHome(bot)
+  const homeChatSessionId = desktopHomeChatSessionId(bot)
   const paneKeys = useMemo(
     () =>
       bot.paused
         ? []
         : [
-            ...(bot.chatSessionId ? [chatPaneKey(bot.chatSessionId)] : []),
+            ...(homePaneKey ? [homePaneKey] : []),
             ...links.map((link) => link.paneKey),
             ...(chats ?? []).map((chat) => chat.paneKey)
           ],
-    [bot.paused, bot.chatSessionId, links, chats]
+    [bot.paused, homePaneKey, links, chats]
   )
   // Its chats' and threads' own status rows: a settled chat has no tab, so the home's row list drops it.
   const ownEntries = useAppStore(
@@ -90,8 +94,8 @@ export function useBotRowLine(
     () =>
       bot.paused
         ? []
-        : [...(bot.chatSessionId ? [bot.chatSessionId] : []), ...links.map((l) => l.sessionId)],
-    [bot.paused, bot.chatSessionId, links]
+        : [...(homeChatSessionId ? [homeChatSessionId] : []), ...links.map((l) => l.sessionId)],
+    [bot.paused, homeChatSessionId, links]
   )
   const startingSessionIds = useStructuredAgentSessionsStarting(sessionIds, botTarget(bot))
   const waits = useBotWaits(bot)
@@ -147,7 +151,8 @@ export function useBotRowLine(
       pairedServerAsk,
       startingSessionIds,
       rows,
-      chatSessionId: bot.chatSessionId,
+      chatSessionId: homeChatSessionId,
+      homePaneKey,
       links,
       chats,
       waits,
@@ -158,7 +163,14 @@ export function useBotRowLine(
     },
     t
   )
-  const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
+  const limit = botRowLimit(
+    stop,
+    line,
+    busy,
+    homeSession?.sessionId,
+    t,
+    isLocalBotOwner(bot) ? t('bots.tabs.homeTitle', 'Home') : undefined
+  )
   return { line, limit, now, needsYou: hasNeedsYou }
 }
 

@@ -5,6 +5,14 @@ import { publishBots } from '@/lib/bot-catalog-snapshot'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+import {
+  CLI_HOME_SESSION_ID,
+  CLI_HOME_TAB_ID,
+  fixtureCliHomeRows
+} from '../../component-fixtures/fixture-bot-cli-home'
+import { stubBots } from '../../component-fixtures/fixture-bots'
+import { mascotAvatar } from '../../../../shared/bot-avatar'
 import TabBar from './TabBar'
 
 const bot: Bot = {
@@ -59,23 +67,55 @@ function chatTab(
   }
 }
 
+const cliChat = {
+  ...chatTab('home-tab', bot.chatSessionId!, 'Chat', 1),
+  isPinned: false
+}
+const cliTerminal: TerminalTab = {
+  id: CLI_HOME_TAB_ID,
+  ptyId: 'fixture-cli-home-pty',
+  worktreeId: WORKSPACE_ID,
+  title: 'Claude',
+  customTitle: 'Release preparation',
+  color: null,
+  sortOrder: 0,
+  createdAt: 1,
+  launchAgent: 'claude'
+}
+const cliUnified: Tab = {
+  id: 'unified-cli-home',
+  entityId: CLI_HOME_TAB_ID,
+  groupId: GROUP_ID,
+  worktreeId: WORKSPACE_ID,
+  executionHostId: 'local',
+  contentType: 'terminal',
+  label: cliTerminal.title,
+  customLabel: null,
+  color: null,
+  sortOrder: 0,
+  createdAt: 1,
+  isPinned: true
+}
+
 function BotHomeTabsFixture({
   sideChats,
   paneHeader = false,
   homeColor = null,
   homeIndex = 0,
-  homeActive = false
+  homeActive = false,
+  cliHome = false
 }: {
   sideChats: number
   /** Where the stored order holds Home, as after a restore or a new tab landed ahead of it. */
   homeIndex?: number
   homeActive?: boolean
+  cliHome?: boolean
   /** Mirrors TabGroupPanel's header: drag handle, quick commands and pane actions share the strip's width. */
   paneHeader?: boolean
   homeColor?: string | null
 }): React.JSX.Element {
   const tabs = [
-    chatTab('home-tab', bot.chatSessionId!, 'Home', 0, homeColor),
+    cliHome ? cliChat : chatTab('home-tab', bot.chatSessionId!, 'Home', 0, homeColor),
     ...Array.from({ length: sideChats }, (_, index) =>
       chatTab(
         `side-${index}`,
@@ -85,16 +125,22 @@ function BotHomeTabsFixture({
       )
     )
   ]
-  const order = tabs.slice(1).map((tab) => tab.id)
-  order.splice(homeIndex, 0, tabs[0]!.id)
-  const [activeTabId, setActiveTabId] = useState(homeActive ? tabs[0]!.id : tabs.at(-1)!.id)
+  const order = cliHome
+    ? [CLI_HOME_TAB_ID, ...tabs.map((tab) => tab.id)]
+    : tabs.slice(1).map((tab) => tab.id)
+  if (!cliHome) {
+    order.splice(homeIndex, 0, tabs[0]!.id)
+  }
+  const [activeTabId, setActiveTabId] = useState(
+    homeActive ? (cliHome ? CLI_HOME_TAB_ID : tabs[0]!.id) : tabs.at(-1)!.id
+  )
   const tabBar = (
     <TabBar
-      tabs={[]}
+      tabs={cliHome ? [cliTerminal] : []}
       agentSessionTabs={tabs}
       tabBarOrder={order}
       activeTabId={activeTabId}
-      activeTabType="agent-session"
+      activeTabType={activeTabId === CLI_HOME_TAB_ID ? 'terminal' : 'agent-session'}
       worktreeId={WORKSPACE_ID}
       groupId={GROUP_ID}
       expandedPaneByTabId={{}}
@@ -142,6 +188,43 @@ const STORE = {
 const setup = (): void => {
   publishBots([bot], { threadReplies: false, webhooks: false })
 }
+
+export const cliHomePinned = defineFixture({
+  width: 620,
+  store: {
+    ...STORE,
+    unifiedTabsByWorktree: { [WORKSPACE_ID]: [cliUnified, cliChat] },
+    tabsByWorktree: { [WORKSPACE_ID]: [cliTerminal] },
+    groupsByWorktree: {
+      [WORKSPACE_ID]: [
+        {
+          id: GROUP_ID,
+          worktreeId: WORKSPACE_ID,
+          activeTabId: cliUnified.id,
+          tabOrder: [cliUnified.id, cliChat.id]
+        }
+      ]
+    }
+  },
+  setup: () => {
+    stubBots(
+      [
+        {
+          ...bot,
+          avatar: mascotAvatar('G1'),
+          home: { kind: 'cli', sessionId: CLI_HOME_SESSION_ID }
+        }
+      ],
+      undefined,
+      {
+        results: {
+          'bots.chatTree': { chats: fixtureCliHomeRows(bot.chatSessionId!), workspaceChats: {} }
+        }
+      }
+    )
+  },
+  render: () => <BotHomeTabsFixture sideChats={1} homeActive cliHome />
+})
 
 export const homeOnly = defineFixture({
   width: 620,

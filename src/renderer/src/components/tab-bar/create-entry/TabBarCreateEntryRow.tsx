@@ -326,6 +326,14 @@ function getActionPresentation(
       showDetail: true
     }
   }
+  if (option.kind === 'agent' && option.option.botCli) {
+    return {
+      detail: option.option.botCli.name,
+      icon: <TerminalSquare className="size-3.5" />,
+      label: option.option.label,
+      showDetail: true
+    }
+  }
   if (option.kind === 'agent' && option.option.botChat) {
     const { bot, agent, home } = option.option.botChat
     return {

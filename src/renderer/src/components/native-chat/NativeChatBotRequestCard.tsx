@@ -5,8 +5,8 @@ import { callBotRpc } from '@/lib/bot-hosts'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { translate } from '@/i18n/i18n'
-import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
-import { openBotSession } from '../bots/bot-session-open'
+import { useBots } from '@/lib/bot-catalog'
+import { openBotRequestSession } from '../bots/bot-request-session-open'
 import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
@@ -75,7 +75,17 @@ function useOutcome(
     return () => {
       live = false
     }
-  }, [hostId, messageId, settled, sentAt, status, bot.paused, bot.chatSessionId])
+  }, [
+    hostId,
+    messageId,
+    settled,
+    sentAt,
+    status,
+    bot.paused,
+    bot.chatSessionId,
+    bot.home?.kind,
+    bot.home?.sessionId
+  ])
   return reading
 }
 
@@ -134,8 +144,7 @@ function KnownBotRequestCard({
   const reading = useOutcome(bot, card.messageId, status, timestamp)
   // The chat the request went to, unless that is Home now; Home until it's known.
   const { chatId } = reading
-  const openChat = () =>
-    chatId && chatId !== bot.chatSessionId ? openBotSession(bot, chatId) : void openBotHomeTab(bot)
+  const openChat = () => void openBotRequestSession(bot, chatId)
   const view = botRequestCardView(card, reading, status, say)
   const subject = view.sent ? card.subject : ''
   return (

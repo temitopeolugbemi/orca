@@ -6,10 +6,17 @@ import {
   fixtureCos,
   stubBotPanel
 } from '../../component-fixtures/fixture-bot-panel'
-import type { BotActivity } from '../../../../shared/bots/bot-activity-model'
 import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { stubUsageLimitFeed } from '../../component-fixtures/fixture-usage-limit-feed'
+import {
+  cliHomeChatsFixture,
+  cliHomeMenuFixture,
+  fixtureEmptyBotActivity as ACTIVITY
+} from '../../component-fixtures/fixture-bot-cli-home-panel'
+
+export const cliHome = cliHomeChatsFixture
+export const makeHomeMenu = cliHomeMenuFixture
 
 const now = Date.now()
 const min = 60_000
@@ -210,15 +217,6 @@ const CHATS = [
   digest,
   ...closed
 ]
-
-const ACTIVITY: BotActivity = {
-  workers: [],
-  inProgress: [],
-  completed: [],
-  automations: [],
-  waits: [],
-  upNext: { state: { running: false, seenAt: 1 }, items: [] }
-}
 
 const click = (frame: HTMLElement, label: string): void => {
   const button = [...frame.querySelectorAll('button')].find(

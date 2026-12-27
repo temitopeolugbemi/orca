@@ -54,6 +54,7 @@ import {
 } from './BotItemAssigneeMenu'
 import { BotItemChatLink } from './BotItemChatLink'
 import { botItemChatTarget } from './bot-item-chat-target'
+import { botItemTargetChatName } from './bot-item-chat-name'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
 
 const NO_FOLDERS: never[] = []
@@ -202,9 +203,7 @@ export function BotItemBody({
     }
   }, [takeFocus, deleted])
   const chat = botItemChatTarget(bot, item)
-  const chatTitle = chat.isHome
-    ? t('bots.items.homeChat', 'Home Chat')
-    : (item.chat.title ?? t('bots.items.chatFallback', 'Chat'))
+  const chatTitle = botItemTargetChatName(bot, item, chat, t)
   const setStatus = (to: BotItemStatus, reason?: string): void =>
     void setBotItemsStatus(bot, [item.uid], to, reason).catch((error: unknown) =>
       toast.error(botErrorMessage(error))

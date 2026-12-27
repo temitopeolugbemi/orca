@@ -10,6 +10,7 @@ import {
   type TabAgentLaunchOption
 } from '../tab-bar/create-entry/tab-agent-launch-options'
 import { botAgentLabel } from './bot-presentation'
+import { canLaunchBotCliSession } from './bot-session-menu-eligibility'
 
 function searchAliases(label: string): string[] {
   const normalized = label.trim().toLowerCase()
@@ -22,7 +23,8 @@ export function buildBotNewChatSearchOptions(
   bot: Bot,
   agents: readonly BotNewChatAgent[],
   commandOverrides: Partial<Record<TuiAgent, string>> = {},
-  t: Translate = translate
+  t: Translate = translate,
+  workspaceId?: string
 ): TabAgentLaunchOption[] {
   const homeLabel = t('bots.newHomeChat.action', 'New Home Chat')
   const home: TabAgentLaunchOption = {
@@ -45,5 +47,19 @@ export function buildBotNewChatSearchOptions(
       botChat: { bot, agent, home: false }
     }
   })
-  return [home, ...sideChats]
+  if (!canLaunchBotCliSession(bot, workspaceId)) {
+    return [home, ...sideChats]
+  }
+  const cliLabel = t('bots.newCliSession.action', 'New CLI session')
+  return [
+    home,
+    ...sideChats,
+    {
+      agent: bot.agent,
+      id: `${BOT_CHAT_OPTION_ID_PREFIX}cli`,
+      label: cliLabel,
+      aliases: searchAliases(cliLabel),
+      botCli: bot
+    }
+  ]
 }

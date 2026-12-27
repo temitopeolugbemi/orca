@@ -27,6 +27,7 @@ import { openBotAutomation } from './bot-automation-open'
 import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from './workspace-agent-target'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { openBotCliPane } from './bot-cli-pane-open'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
 type BotHome = Pick<Bot, 'folderWorkspaceId'> & BotOnHost
@@ -208,6 +209,12 @@ export function openBotSession(
 
 /** Opens a chat row from the Chats panel inside `workspaceId` (defaulting to the agent's Home). */
 export function openWorkspaceChatRow(bot: Bot, chat: BotChatTreeChat, workspaceId?: string): void {
+  if (chat.kind === 'cli') {
+    if (chat.sessionLive === true) {
+      openBotCliPane(bot, chat.paneKey)
+    }
+    return
+  }
   const { run } = chat
   if (run) {
     // A terminal run has no chat: its terminal is what opens, else its run record.

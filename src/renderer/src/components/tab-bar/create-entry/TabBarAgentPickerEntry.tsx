@@ -60,7 +60,7 @@ function BotChatPickerEntry({
   overrides: Partial<Record<TabAgentLaunchOption['agent'], string>> | undefined
 }): React.JSX.Element {
   const t = useTranslate()
-  const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot, props.worktreeId)
+  const { startSideChat, newHomeChat, newCliSession } = useBotNewChatLaunch(bot, props.worktreeId)
   // The offered agents are a new array on every parent render; keep them until what
   // they say changes, so only a real inventory or availability change rebuilds the options.
   const agentsKey = agents
@@ -71,10 +71,14 @@ function BotChatPickerEntry({
     setOffered({ key: agentsKey, agents })
   }
   const agentOptions = useMemo(
-    () => buildBotNewChatSearchOptions(bot, offered.agents, overrides, t),
-    [bot, offered.agents, overrides, t]
+    () => buildBotNewChatSearchOptions(bot, offered.agents, overrides, t, props.worktreeId),
+    [bot, offered.agents, overrides, t, props.worktreeId]
   )
   const launch = (option: TabAgentLaunchOption): boolean | void | Promise<boolean> => {
+    if (option.botCli) {
+      void newCliSession()
+      return true
+    }
     if (!option.botChat) {
       return onLaunchAgentOption?.(option)
     }

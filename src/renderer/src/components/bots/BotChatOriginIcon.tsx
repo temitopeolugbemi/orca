@@ -1,5 +1,7 @@
 // A bot chat's row glyphs, the same in the Activity panel and the sidebar; never the bot's picture.
-import { CalendarClock, House, MessageSquare } from 'lucide-react'
+import { CalendarClock, House, MessageSquare, Terminal } from 'lucide-react'
+import { useState, type ReactElement } from 'react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
@@ -21,10 +23,15 @@ const ORIGIN_ICONS = {
   side: MessageSquare
 } as const
 
-type ChatKind = Pick<BotChatTreeChat, 'origin' | 'homeOf'>
+type ChatKind = Pick<BotChatTreeChat, 'origin' | 'homeOf' | 'kind' | 'sessionLive'>
 
-function useChatKindLabel({ origin, homeOf }: ChatKind): string {
+function useChatKindLabel({ origin, homeOf, kind }: ChatKind): string {
   const t = useTranslate()
+  if (kind === 'cli') {
+    return origin === 'home'
+      ? t('bots.chats.cliHome', 'CLI Home')
+      : t('bots.chats.cliSession', 'CLI session')
+  }
   if (homeOf) {
     return t('bots.chats.personHome', '{{name}}’s Home', { name: homeOf })
   }
@@ -56,12 +63,48 @@ function useBotChatStateLabel(live: BotChatTreeChat['live']): string | null {
 
 /** A chat row's spoken name: title · kind · state, the kind skipped when the title already says it. */
 export function useBotChatLabel(
-  chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'homeOf'>,
+  chat: ChatKind & Pick<BotChatTreeChat, 'live'>,
   title: string
 ): string {
   const kind = useChatKindLabel(chat)
   const state = useBotChatStateLabel(chat.live)
-  return [title, kind === title ? null : kind, state].filter(Boolean).join(' · ')
+  const lifetime = useBotCliLifetimeLabel(chat)
+  return [title, kind === title ? null : kind, lifetime, state].filter(Boolean).join(' · ')
+}
+
+export function useBotCliLifetimeLabel(
+  chat: Pick<BotChatTreeChat, 'kind' | 'sessionLive'>
+): string | null {
+  const t = useTranslate()
+  return chat.kind !== 'cli'
+    ? null
+    : chat.sessionLive === true
+      ? t('bots.chats.cliLive', 'Live')
+      : t('bots.chats.cliEnded', 'Ended')
+}
+
+export function BotCliEndedTooltip({
+  chat,
+  children
+}: {
+  chat: Pick<BotChatTreeChat, 'kind' | 'sessionLive'>
+  children: ReactElement
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  if (chat.kind !== 'cli' || chat.sessionLive === true) {
+    return children
+  }
+  return (
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <TooltipTrigger asChild onClickCapture={() => setOpen(true)} onFocus={() => setOpen(true)}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {t('bots.chats.cliEndedTip', 'This CLI session has ended.')}
+      </TooltipContent>
+    </Tooltip>
+  )
 }
 
 // A 1 px gap around the 7 px corner badge, which sits 3 px past the icon's edge (as BotAgentAvatar's chip).
@@ -79,7 +122,7 @@ export function BotChatStatusSlot({
   stop = null,
   onClick
 }: {
-  chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'homeOf'>
+  chat: ChatKind & Pick<BotChatTreeChat, 'live'>
   className?: string
   iconClassName?: string
   /** Stopped on its usage limit while quiet: the corner shows the stopped mark. */
@@ -88,13 +131,14 @@ export function BotChatStatusSlot({
 }): React.JSX.Element {
   const t = useTranslate()
   const kind = useChatKindLabel(chat)
+  const lifetime = useBotCliLifetimeLabel(chat)
   const liveState = useBotChatStateLabel(chat.live)
   const stopped = liveState === null && stop !== null
   const state = stopped ? usageLimitStopTip(t, stop) : liveState
   // Another person's Home Chat draws a house, as the viewer's own does.
-  const Icon = ORIGIN_ICONS[chat.homeOf ? 'home' : chat.origin]
+  const Icon = chat.kind === 'cli' ? Terminal : ORIGIN_ICONS[chat.homeOf ? 'home' : chat.origin]
   return (
-    <StateIndicatorTooltip label={state ? `${kind} · ${state}` : kind}>
+    <StateIndicatorTooltip label={[kind, lifetime, state].filter(Boolean).join(' · ')}>
       {/* The row's label carries kind and state. */}
       <span
         aria-hidden

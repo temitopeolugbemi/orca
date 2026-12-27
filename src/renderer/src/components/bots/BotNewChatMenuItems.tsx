@@ -1,4 +1,5 @@
 import React from 'react'
+import { Terminal } from 'lucide-react'
 import {
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -11,6 +12,7 @@ import { BotAgentAvatar } from './BotAgentAvatar'
 import { botAgentLabel } from './bot-presentation'
 import { useBotNewChatLaunch } from './use-bot-new-chat-launch'
 import type { BotHomeOffers } from '../../../../shared/bots/bot-agent-choices'
+import { canLaunchBotCliSession } from './bot-session-menu-eligibility'
 
 /** The + menu's bot items in a bot's home: a new Home Chat, then a side chat with the bot on each
  *  agent it can be, as far as `offers` has them. The menu's search field keeps focus on open, as in
@@ -26,7 +28,7 @@ export function BotNewChatMenuItems({
   workspaceId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot, workspaceId)
+  const { startSideChat, newHomeChat, newCliSession } = useBotNewChatLaunch(bot, workspaceId)
 
   const entries = offers.agents
   return (
@@ -40,6 +42,14 @@ export function BotNewChatMenuItems({
           {t('bots.newHomeChat.hint', 'starts fresh')}
         </span>
       </DropdownMenuItem>
+      {canLaunchBotCliSession(bot, workspaceId) ? (
+        <DropdownMenuItem variant="create" onSelect={() => void newCliSession()}>
+          <Terminal className="size-3.5" />
+          <span className="min-w-0 flex-1 truncate">
+            {t('bots.newCliSession.action', 'New CLI session')}
+          </span>
+        </DropdownMenuItem>
+      ) : null}
       <DropdownMenuSeparator />
       <DropdownMenuLabel>
         {t('bots.sideChatsWith', 'Side chats with {{name}}', { name: bot.name })}

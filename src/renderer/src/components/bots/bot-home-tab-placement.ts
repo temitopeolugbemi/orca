@@ -12,6 +12,7 @@ import {
   isBotSideChatTab,
   isHostedBotChatTab,
   selectLocalBotHomeTabs,
+  type HomeAgent,
   type HostlessChatsAreLocal
 } from '../../../../shared/bots/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
@@ -19,6 +20,10 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
+import { readDesktopHomeTabAddress } from './bot-home-tab-address'
+import { chatTreeRead } from './bot-chat-tree-read'
+import { desktopBotHome, isLocalBotOwner } from './desktop-bot-home'
+import { botRefKey } from '@/lib/bot-hosts'
 
 type TabPlacementState = Pick<
   AppState,
@@ -33,13 +38,18 @@ export type BotHomeTabMove =
 export function botHomeTabMove(
   state: TabPlacementState,
   worktreeId: string,
-  bot: Pick<Bot, 'chatSessionId' | 'hostId' | 'folderWorkspaceId'>,
+  bot: Pick<Bot, 'chatSessionId' | 'hostId' | 'folderWorkspaceId'> & HomeAgent,
   hostlessAreLocal?: HostlessChatsAreLocal
 ): BotHomeTabMove | null {
   const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   const home =
     bot.hostId === LOCAL_EXECUTION_HOST_ID
-      ? selectLocalBotHomeTabs(tabs, bot, hostlessAreLocal)?.home
+      ? selectLocalBotHomeTabs(
+          tabs,
+          bot,
+          hostlessAreLocal,
+          readDesktopHomeTabAddress(bot, worktreeId)
+        )?.home
       : // Only a tab stamped with this bot's host is its Home: never one saved without a host or another host's.
         tabs.find((tab) => isHostedBotChatTab(tab, bot) && isBotHomeTab(tab, bot))
   const groups = state.groupsByWorktree[worktreeId] ?? []
@@ -90,7 +100,13 @@ function placeBotHomeTabsOnce(store: StoreApi<AppState>): void {
         continue
       }
       const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
-      const selection = selectLocalBotHomeTabs(tabs, bot, hostlessAreLocal)
+      const address = readDesktopHomeTabAddress(bot, worktreeId)
+      for (const tab of tabs) {
+        if (tab.isPinned && isBotSideChatTab(tab, bot, hostlessAreLocal, address)) {
+          store.getState().unpinTab(tab.id, { recordInteraction: false })
+        }
+      }
+      const selection = selectLocalBotHomeTabs(tabs, bot, hostlessAreLocal, address)
       if (!selection) {
         continue
       }
@@ -109,11 +125,6 @@ function placeBotHomeTabsOnce(store: StoreApi<AppState>): void {
           preserveWorktreeSelection: true,
           recordInteraction: false
         })
-      }
-      for (const tab of tabs) {
-        if (tab.isPinned && isBotSideChatTab(tab, bot, hostlessAreLocal)) {
-          store.getState().unpinTab(tab.id, { recordInteraction: false })
-        }
       }
       if (!home.isPinned) {
         store.getState().pinTab(home.id, { recordInteraction: false })
@@ -151,6 +162,30 @@ function createBotHomeTabPlacer(store: StoreApi<AppState>): () => void {
 /** Puts Home back after any change to tabs, groups or splits, whatever made it: drags, closes, restores, opens. */
 export function installBotHomeTabPlacement(store: StoreApi<AppState> = useAppStore): () => void {
   const place = createBotHomeTabPlacer(store)
+  const reads = new Map<string, { sessionId: string; stop: () => void }>()
+  const refresh = (): void => {
+    const watching = new Set<string>()
+    for (const bot of readBotsEnabled() ? readBots() : []) {
+      const home = desktopBotHome(bot)
+      if (!isLocalBotOwner(bot) || home?.kind !== 'cli') {
+        continue
+      }
+      const key = botRefKey(bot)
+      watching.add(key)
+      if (reads.get(key)?.sessionId !== home.sessionId) {
+        reads.get(key)?.stop()
+        reads.set(key, { sessionId: home.sessionId, stop: chatTreeRead.subscribe(bot, place) })
+        chatTreeRead.request(bot)
+      }
+    }
+    for (const [key, read] of reads) {
+      if (!watching.has(key)) {
+        read.stop()
+        reads.delete(key)
+      }
+    }
+    place()
+  }
   const stopStore = store.subscribe((state, previous) => {
     if (
       state.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree ||
@@ -166,11 +201,12 @@ export function installBotHomeTabPlacement(store: StoreApi<AppState> = useAppSto
       place()
     }
   })
-  const stopBots = subscribeToBotChanges(place)
-  place()
+  const stopBots = subscribeToBotChanges(refresh)
+  refresh()
   return () => {
     stopStore()
     stopBots()
+    reads.forEach((read) => read.stop())
   }
 }
 

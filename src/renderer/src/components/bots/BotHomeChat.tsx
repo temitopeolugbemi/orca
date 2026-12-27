@@ -5,7 +5,11 @@ import { useWorkspaceAgent } from './bot-workspace'
 import { botErrorMessage } from './bot-presentation'
 import { readAgentSessionErrorRefusal } from '../../../../shared/agent-session/failures/agent-session-write-failure'
 import { useAppStore } from '@/store'
-import { isBotHomeTab, isHostedBotChatTab } from '../../../../shared/bots/bot-home-tab'
+import { isHostedBotChatTab } from '../../../../shared/bots/bot-home-tab'
+import { isDesktopBotHomeTab } from './bot-home-tab-address'
+import { desktopBotHome } from './desktop-bot-home'
+import { revealStructuredSession } from '@/lib/agent-session/open/structured-session-restore'
+import { botHostTarget } from '@/lib/bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -47,7 +51,10 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
   const mirrored = useHostSessionMirrorHydrated(sharedEnvironmentId, workspaceId)
   // A paired server's agent asks its host every time, which shows Home there without focus.
   const tracked = local || sharedEnvironmentId !== null
-  const sessionId = tracked ? (bot?.chatSessionId ?? null) : null
+  const home = bot ? desktopBotHome(bot) : null
+  const cliHome = home?.kind === 'cli'
+  const sessionId = tracked && home?.kind === 'chat' ? home.sessionId : null
+  const chatSessionId = bot?.chatSessionId ?? null
   const ready = useAppStore((state) => !tracked || (state.workspaceSessionReady && mirrored))
   const shown = useAppStore((state) => {
     if (!tracked) {
@@ -57,19 +64,35 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
     return (state.unifiedTabsByWorktree[workspaceId] ?? []).some(
       (tab) =>
         isHostedBotChatTab(tab, bot, hostlessAreLocal) &&
-        isBotHomeTab(tab, bot) &&
+        isDesktopBotHomeTab(tab, bot) &&
         tab.agentSessionAgent === agent
     )
   })
   // Asked again once an away or connecting host is live.
   const down = useBotHostDown(hostId ?? LOCAL_EXECUTION_HOST_ID) !== null
   useEffect(() => {
-    if (!botId || !hostId || !ready || shown || down || isPersonWorkspaceKey(workspaceId)) {
+    if (
+      !botId ||
+      !hostId ||
+      !ready ||
+      shown ||
+      down ||
+      cliHome ||
+      isPersonWorkspaceKey(workspaceId)
+    ) {
       return
     }
     // Left the page meanwhile: its tab must not pull the user back.
     let left = false
-    openBotChat({ hostId, id: botId })
+    const opened =
+      local && sessionId && sessionId !== chatSessionId
+        ? revealStructuredSession({
+            worktreeId: workspaceId,
+            sessionId,
+            target: botHostTarget(hostId)
+          }).then(() => sessionId)
+        : openBotChat({ hostId, id: botId })
+    opened
       .then((opened) => {
         // Added, never selected: opening the agent keeps the tab this window had open.
         if (!left) {
@@ -86,6 +109,18 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
     return () => {
       left = true
     }
-  }, [botId, hostId, agent, sessionId, ready, shown, down, workspaceId])
+  }, [
+    botId,
+    hostId,
+    agent,
+    sessionId,
+    chatSessionId,
+    cliHome,
+    local,
+    ready,
+    shown,
+    down,
+    workspaceId
+  ])
   return null
 }

@@ -50,6 +50,7 @@ export type BotChatWhose = 'owner' | BotChatPerson
 export type BotChatTreeChat = {
   chatId: string
   kind?: 'chat' | 'cli'
+  paneKey?: string
   /** CLI lifetime; `live` remains the row's activity status. */
   sessionLive?: boolean
   /** The owner's Chat, which keeps room workers even when another session is Home. */

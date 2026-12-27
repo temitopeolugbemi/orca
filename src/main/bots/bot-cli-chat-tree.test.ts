@@ -15,6 +15,7 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { botHomeSession, isOwnerBotHomeSession } from '../../shared/bots/bot-home-session'
 import * as treeHost from './bot-chat-tree-host'
+import { BotChatTreeReadSchema } from '../../shared/bots/bot-chat-tree-schema'
 
 vi.mock('../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -38,6 +39,7 @@ it('lists live and ended CLI rows only in the owner app tree and pins the select
       expect.objectContaining({
         chatId: cli.sessionId,
         kind: 'cli',
+        paneKey: cli.paneKey,
         sessionLive: true,
         origin: 'home',
         title: 'Home',
@@ -47,6 +49,7 @@ it('lists live and ended CLI rows only in the owner app tree and pins the select
       expect.objectContaining({
         chatId: ended.sessionId,
         kind: 'cli',
+        paneKey: ended.paneKey,
         sessionLive: false,
         origin: 'side',
         closed: true
@@ -59,6 +62,7 @@ it('lists live and ended CLI rows only in the owner app tree and pins the select
     cli.sessionId
   ])
   expect(orderBotChats(tree.chats)[0]?.chatId).toBe(cli.sessionId)
+  expect(tree.chats.some((row) => row.kind !== 'cli' && Object.hasOwn(row, 'paneKey'))).toBe(false)
   expect(
     tree.chats
       .filter((row) => row.chatId === CHAT || row.chatId === cli.sessionId)
@@ -170,6 +174,9 @@ async function restrictedUnchanged(caller: TreeCaller) {
   expect(owner.chats.find((row) => row.origin === 'home')?.chatId).toBe(cli.sessionId)
   expect(repeatedOwner.chats.find((row) => row.origin === 'home')?.chatId).toBe(cli.sessionId)
   expect(JSON.stringify(restricted)).toBe(beforeTree)
+  expect(
+    BotChatTreeReadSchema.parse(restricted).chats.some((row) => Object.hasOwn(row, 'paneKey'))
+  ).toBe(false)
   expect(
     JSON.stringify(await fixture.call('bots.chats', { botId: fixture.bot.id, all: true }, caller))
   ).toBe(beforeChats)

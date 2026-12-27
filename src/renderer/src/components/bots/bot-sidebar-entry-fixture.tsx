@@ -99,7 +99,8 @@ export function fixtureFor(
   folds: Record<string, 'open' | 'folded'> = {},
   botFolded = false,
   /** One worker, selected, with this many child workspaces of its own. */
-  selected?: { worker: string; children: number }
+  selected?: { worker: string; children: number },
+  home?: Bot['home']
 ) {
   const tree = treeOf(chats)
   const line = (id: string) => {
@@ -180,7 +181,7 @@ export function fixtureFor(
       // Each fixture starts as a fresh window: no folds shown or changes seen from the one before.
       pruneBotSidebarPaging(new Set())
       pruneBotSidebarOlderChats(new Set())
-      stubBots([BOT])
+      stubBots([{ ...BOT, ...(home ? { home } : {}) }])
       const runtime = window.api.runtime
       const call = runtime.call.bind(runtime)
       Reflect.set(window.api, 'runtime', {

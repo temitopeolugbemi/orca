@@ -13,7 +13,8 @@ import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions
 import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
 import { useBotForChatTab } from '../../../bots/bot-workspace'
 import { BotHomeBanner } from '../../../bots/home-chat/BotHomeBanner'
-import { botHomeOfSession, botSharePersonName } from '../../../../../../shared/bots/bot-home-of'
+import { botSharePersonName } from '../../../../../../shared/bots/bot-home-of'
+import { desktopBotHomeOfSession } from '../../../bots/desktop-bot-home'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { isHostedBotChatTab } from '../../../../../../shared/bots/bot-home-tab'
@@ -74,7 +75,8 @@ export function NativeChatPaneHeader({
     'Hand off to agent'
   )
   // Whose Home this chat is: on a shared agent the Home slot is the viewer's own.
-  const homeOf = hostedChat && homeRule && bot ? botHomeOfSession(bot, nativeChat.sessionId) : null
+  const homeOf =
+    hostedChat && homeRule && bot ? desktopBotHomeOfSession(bot, nativeChat.sessionId) : null
   const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   const homeNote =
     homeOf === null || !bot

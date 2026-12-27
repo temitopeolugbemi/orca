@@ -77,6 +77,7 @@ const chatSchema = lazyZodSchema(() =>
   z.looseObject({
     chatId: z.string(),
     kind: salvagedOptional('kind', z.enum(['chat', 'cli'])),
+    paneKey: salvagedOptional('paneKey', z.string()),
     sessionLive: salvagedOptional('sessionLive', z.boolean()),
     ownerChat: salvagedOptional('ownerChat', z.literal(true)),
     title: z.string(),

@@ -1,24 +1,26 @@
-import type { Bot } from '../../../../../shared/bot-types'
-import { isBotHomeTab } from '../../../../../shared/bots/bot-home-tab'
+import type { HomeAgent } from '../../../../../shared/bots/bot-home-tab'
+import { isDesktopBotHomeTab } from '../../bots/bot-home-tab-address'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { TabBarItem } from './tab-bar-item-model'
 
-type HomeCandidate = Pick<Tab, 'id' | 'contentType' | 'entityId' | 'executionHostId' | 'isPreview'>
+type HomeCandidate = Pick<
+  Tab,
+  'id' | 'contentType' | 'entityId' | 'executionHostId' | 'isPreview'
+> &
+  Partial<Pick<Tab, 'worktreeId'>>
 /** The bot whose page holds a tab on `hostId`; each tab is asked for its own host, so mixed hosts never cross. */
-export type HomeBotLookup = (hostId: Tab['executionHostId']) => Pick<Bot, 'chatSessionId'> | null
+export type HomeBotLookup = (hostId: Tab['executionHostId']) => HomeAgent | null
 
 /** The bot's Home among `tabs` (in drawn order) wherever it sits: a published tab outranks a preview, then the first drawn. */
 export function findBotHomeTab<T extends HomeCandidate>(
   tabs: readonly T[],
-  homeBotFor: HomeBotLookup
+  homeBotFor: HomeBotLookup,
+  cliHomePaneKey?: string | null
 ): T | null {
   let preview: T | null = null
   for (const tab of tabs) {
-    if (
-      tab.contentType !== 'agent-session' ||
-      !isBotHomeTab(tab, homeBotFor(tab.executionHostId))
-    ) {
+    if (!isDesktopBotHomeTab(tab, homeBotFor(tab.executionHostId), cliHomePaneKey)) {
       continue
     }
     if (tab.isPreview !== true) {
@@ -35,17 +37,33 @@ export function findBotHomeTab<T extends HomeCandidate>(
  */
 export function findPinnedHomeTabId(
   orderedItems: readonly TabBarItem[],
-  homeBotFor: HomeBotLookup | null
+  homeBotFor: HomeBotLookup | null,
+  cliHomePaneKey?: string | null
 ): string | null {
   if (homeBotFor === null) {
     return null
   }
   // Why anywhere: a restored layout, a new tab or a host's snapshot can land ahead of Home before placement reorders it.
-  const chats = orderedItems.flatMap((item) => (item.type === 'agent-session' ? [item.data] : []))
-  const home = findBotHomeTab(chats, homeBotFor)
+  const candidates = orderedItems.flatMap((item) => tabBarHomeCandidate(item) ?? [])
+  const home = findBotHomeTab(candidates, homeBotFor, cliHomePaneKey)
   return home === null
     ? null
     : (orderedItems.find((item) => item.unifiedTabId === home.id)?.id ?? null)
+}
+
+export function tabBarHomeCandidate(item: TabBarItem): HomeCandidate | null {
+  if (item.type === 'agent-session') {
+    return item.data
+  }
+  return item.type === 'terminal'
+    ? {
+        id: item.unifiedTabId,
+        contentType: 'terminal',
+        entityId: item.data.id,
+        executionHostId: item.executionHostId,
+        worktreeId: item.data.worktreeId
+      }
+    : null
 }
 
 /** `items` with the pinned Home first; the same array when it already leads or nothing is pinned. */

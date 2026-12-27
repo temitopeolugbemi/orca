@@ -33,6 +33,8 @@ import {
 } from './bot-mention-chats-read'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { useBotHostLabel } from './use-bot-host-label'
+import { botMentionRowIsHome, botMentionRowTitle } from './bot-mention-home'
+import { isLocalBotOwner } from './desktop-bot-home'
 
 /** Whether the computer the chat's agent runs on reads chat picks; an unknown one doesn't. */
 function hostReadsChatPicks(hostId: ExecutionHostId): boolean {
@@ -221,7 +223,7 @@ type Translate = ReturnType<typeof useTranslate>
 
 /** The chats this chat can mail now, in the Activity panel's order and with its rows; never the
  *  chat itself, a closed one, or a terminal-only automation run. */
-function mailableChats(
+export function mailableChats(
   rows: readonly BotChatRow[],
   tree: readonly BotChatTreeChat[],
   bot: Bot,
@@ -235,11 +237,17 @@ function mailableChats(
   // Not in the panel's read yet (a chat that just started): after, newest first.
   const unlisted = [...mailable.values()]
     .filter((row) => !listedIds.has(row.id))
-    .sort((a, b) => Number(b.home) - Number(a.home) || b.lastActivityAt - a.lastActivityAt)
+    .sort(
+      (a, b) =>
+        Number(botMentionRowIsHome(bot, b)) - Number(botMentionRowIsHome(bot, a)) ||
+        b.lastActivityAt - a.lastActivityAt
+    )
   const untitled = t('bots.chats.untitled', 'New chat')
   return [
     ...listed.map((chat): NativeChatMentionChat => {
-      const title = chat.title || untitled
+      const title = isLocalBotOwner(bot)
+        ? botMentionRowTitle(bot, mailable.get(chat.chatId)!, t)
+        : chat.title || untitled
       return {
         id: chat.chatId,
         title,
@@ -247,11 +255,17 @@ function mailableChats(
         icon: <BotChatStatusSlot chat={chat} className="h-5 w-4" iconClassName="size-3.5" />,
         line: <BotChatLine bot={bot} chat={chat} folded={false} />,
         time: chat.lastActiveAt > 0 ? formatUiShortTimeAgo(chat.lastActiveAt, intlLocale) : null,
-        plain: chat.origin === 'home' && !self
+        plain:
+          botMentionRowIsHome(bot, {
+            id: chat.chatId,
+            kind: chat.kind,
+            home: chat.origin === 'home'
+          }) && !self
       }
     }),
     ...unlisted.map((row): NativeChatMentionChat => {
-      const title = row.home ? t('bots.chats.home', 'Home Chat') : row.title || untitled
+      const home = botMentionRowIsHome(bot, row)
+      const title = botMentionRowTitle(bot, row, t)
       const line = row.lastSaid ?? row.lastAsked ?? ''
       return {
         id: row.id,
@@ -259,14 +273,19 @@ function mailableChats(
         search: `${title}\n${line}`,
         icon: (
           <BotChatStatusSlot
-            chat={{ origin: row.home ? 'home' : 'side', live: 'idle' }}
+            chat={{
+              kind: row.kind,
+              sessionLive: row.live,
+              origin: home ? 'home' : 'side',
+              live: 'idle'
+            }}
             className="h-5 w-4"
             iconClassName="size-3.5"
           />
         ),
         line,
         time: row.lastActivityAt > 0 ? formatUiShortTimeAgo(row.lastActivityAt, intlLocale) : null,
-        plain: row.home && !self
+        plain: home && !self
       }
     })
   ]
@@ -296,9 +315,7 @@ function chatPick(
       })
     }
   }
-  const chat = row.home
-    ? t('bots.chats.home', 'Home Chat')
-    : row.title || t('bots.chats.untitled', 'New chat')
+  const chat = botMentionRowTitle(bot, row, t)
   const values = { name: bot.name, chat }
   if (row.self) {
     return {

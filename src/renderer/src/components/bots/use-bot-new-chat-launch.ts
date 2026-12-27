@@ -4,6 +4,7 @@ import type { Bot, BotAgent } from '../../../../shared/bot-types'
 import { useConfirmNewHomeChat } from './bot-home-chat-confirm'
 import { botErrorMessage } from './bot-presentation'
 import { startAndOpenBotChat } from './bot-session-open'
+import { launchBotCliSession } from './bot-session-menu-actions'
 import {
   newWorkspaceHomeChat,
   resolveWorkspaceAction,
@@ -16,6 +17,7 @@ export type BotNewChatLaunch = {
   startSideChat: (agent: BotAgent) => void
   /** A fresh Home Chat, once confirmed. */
   newHomeChat: () => Promise<void>
+  newCliSession: () => Promise<void>
 }
 
 /** Starts chats from a workspace's + menu, whether picked from the list or the search. */
@@ -39,6 +41,7 @@ export function useBotNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatL
       .catch(onError)
   }
   return {
+    newCliSession: () => launchBotCliSession(bot, workspaceId),
     startSideChat: (agent) => {
       const resolved = resolveWorkspaceAction(bot, workspaceId)
       opened(

@@ -26,7 +26,12 @@ import {
 } from '../../../../shared/bots/bot-chat-tree-view'
 import { shownRowCount } from '../../../../shared/list-overflow'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
-import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
+import {
+  BotChatStatusSlot,
+  BotCliEndedTooltip,
+  useBotChatLabel,
+  useBotCliLifetimeLabel
+} from './BotChatOriginIcon'
 import { BotChatPaging, FOLD_TOGGLE_CLASS, MENU_TAKES_PLACE } from './BotChatRowControls'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
@@ -86,6 +91,10 @@ function BotChatPreview({
   hidePerson: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const lifetime = useBotCliLifetimeLabel(chat)
+  if (lifetime) {
+    return <>{[lifetime, chat.preview].filter(Boolean).join(' · ')}</>
+  }
   const closed = chat.closedAt
     ? t('bots.chats.closedOn', 'closed {{date}}', {
         date: uiDateTimeFormat({ month: 'short', day: 'numeric' }).format(chat.closedAt)
@@ -259,108 +268,110 @@ export function BotChatTreeGroup({
         chat={chat}
         onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
       >
-        <div className="group/bot-chat relative flex w-full min-w-0 items-start gap-1 rounded-md py-1.5 pr-2 pl-2 hover:bg-accent">
-          <button
-            type="button"
-            aria-label={[label, chat.unread ? t('bots.chats.unread', 'Unread') : null]
-              .filter(Boolean)
-              .join(' · ')}
-            className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            onClick={pressRow}
-            // A held key repeats its click; it must not open the chat again and again.
-            onKeyDown={(event) => {
-              if (event.repeat) {
-                event.preventDefault()
-              }
-            }}
-          />
-          {/* A chat with workers: its source icon turns into the fold chevron on hover, and stays one while unfolded. */}
-          <span className="relative flex h-5 w-4 shrink-0 items-center justify-center">
-            <BotChatStatusSlot
-              chat={chat}
-              stop={stopIndex.bySession.get(chat.chatId) ?? null}
-              className={cn(
-                'h-5 w-4',
-                // Hidden exactly while the chevron over it shows: on hover, or while it has focus.
-                foldable &&
-                  'group-hover/bot-chat:invisible group-has-[[data-fold]:focus-visible]/bot-chat:invisible',
-                open && 'invisible'
-              )}
-              iconClassName="size-3.5"
+        <BotCliEndedTooltip chat={chat}>
+          <div className="group/bot-chat relative flex w-full min-w-0 items-start gap-1 rounded-md py-1.5 pr-2 pl-2 hover:bg-accent">
+            <button
+              type="button"
+              aria-label={[label, chat.unread ? t('bots.chats.unread', 'Unread') : null]
+                .filter(Boolean)
+                .join(' · ')}
+              className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               onClick={pressRow}
-            />
-            {foldable ? (
-              <button
-                type="button"
-                data-fold=""
-                aria-expanded={open}
-                aria-label={
-                  open
-                    ? t('bots.chats.fold', 'Fold {{name}}', { name: title })
-                    : t('bots.chats.unfold', 'Unfold {{name}}', { name: title })
+              // A held key repeats its click; it must not open the chat again and again.
+              onKeyDown={(event) => {
+                if (event.repeat) {
+                  event.preventDefault()
                 }
+              }}
+            />
+            {/* A chat with workers: its source icon turns into the fold chevron on hover, and stays one while unfolded. */}
+            <span className="relative flex h-5 w-4 shrink-0 items-center justify-center">
+              <BotChatStatusSlot
+                chat={chat}
+                stop={stopIndex.bySession.get(chat.chatId) ?? null}
                 className={cn(
-                  'absolute inset-0',
-                  FOLD_TOGGLE_CLASS,
-                  !open && 'opacity-0 group-hover/bot-chat:opacity-100 focus-visible:opacity-100'
+                  'h-5 w-4',
+                  // Hidden exactly while the chevron over it shows: on hover, or while it has focus.
+                  foldable &&
+                    'group-hover/bot-chat:invisible group-has-[[data-fold]:focus-visible]/bot-chat:invisible',
+                  open && 'invisible'
                 )}
-                onClick={toggleFold}
-              >
-                <ChevronRight className={cn('size-3.5', open && 'rotate-90')} />
-              </button>
-            ) : null}
-          </span>
-          <span className="min-w-0 flex-1 pl-1">
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span
-                className={cn(
-                  'min-w-0 truncate text-[13px] font-medium text-foreground',
-                  chat.unread && 'font-semibold'
-                )}
-              >
-                {title}
-              </span>
-              {chat.unseen ? (
-                <span className="shrink-0 rounded border border-input px-1 text-[10px] leading-[14px] font-semibold text-foreground">
-                  {t('bots.chats.newTag', 'New')}
-                </span>
+                iconClassName="size-3.5"
+                onClick={pressRow}
+              />
+              {foldable ? (
+                <button
+                  type="button"
+                  data-fold=""
+                  aria-expanded={open}
+                  aria-label={
+                    open
+                      ? t('bots.chats.fold', 'Fold {{name}}', { name: title })
+                      : t('bots.chats.unfold', 'Unfold {{name}}', { name: title })
+                  }
+                  className={cn(
+                    'absolute inset-0',
+                    FOLD_TOGGLE_CLASS,
+                    !open && 'opacity-0 group-hover/bot-chat:opacity-100 focus-visible:opacity-100'
+                  )}
+                  onClick={toggleFold}
+                >
+                  <ChevronRight className={cn('size-3.5', open && 'rotate-90')} />
+                </button>
               ) : null}
-              <span className="flex-1" />
-              {/* The ⋯ takes the time's place on hover, flush to the same edge, so nothing moves. */}
-              <span className="group/chat-end relative flex h-5 min-w-6 shrink-0 items-center justify-end">
-                {chat.lastActiveAt > 0 ? (
-                  <span
-                    className={cn(
-                      'text-2xs text-muted-foreground tabular-nums',
-                      botChatHasMenu(chat) && MENU_TAKES_PLACE
-                    )}
-                  >
-                    {formatUiShortTimeAgo(chat.lastActiveAt, intlLocale)}
+            </span>
+            <span className="min-w-0 flex-1 pl-1">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span
+                  className={cn(
+                    'min-w-0 truncate text-[13px] font-medium text-foreground',
+                    chat.unread && 'font-semibold'
+                  )}
+                >
+                  {title}
+                </span>
+                {chat.unseen ? (
+                  <span className="shrink-0 rounded border border-input px-1 text-[10px] leading-[14px] font-semibold text-foreground">
+                    {t('bots.chats.newTag', 'New')}
                   </span>
                 ) : null}
-                <BotChatMoreButton
-                  bot={bot}
-                  chat={chat}
-                  onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
-                  className="absolute top-1/2 right-0 -translate-y-1/2"
-                />
+                <span className="flex-1" />
+                {/* The ⋯ takes the time's place on hover, flush to the same edge, so nothing moves. */}
+                <span className="group/chat-end relative flex h-5 min-w-6 shrink-0 items-center justify-end">
+                  {chat.lastActiveAt > 0 ? (
+                    <span
+                      className={cn(
+                        'text-2xs text-muted-foreground tabular-nums',
+                        botChatHasMenu(chat) && MENU_TAKES_PLACE
+                      )}
+                    >
+                      {formatUiShortTimeAgo(chat.lastActiveAt, intlLocale)}
+                    </span>
+                  ) : null}
+                  <BotChatMoreButton
+                    bot={bot}
+                    chat={chat}
+                    onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
+                    className="absolute top-1/2 right-0 -translate-y-1/2"
+                  />
+                </span>
+              </span>
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
+                  <BotChatLine
+                    bot={bot}
+                    chat={chat}
+                    folded={false}
+                    liveAtEnd
+                    hidePerson={hidePerson}
+                  />
+                </span>
+                <ChatRowLive chat={chat} />
+                <ChatRowWork chat={chat} />
               </span>
             </span>
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
-                <BotChatLine
-                  bot={bot}
-                  chat={chat}
-                  folded={false}
-                  liveAtEnd
-                  hidePerson={hidePerson}
-                />
-              </span>
-              <ChatRowLive chat={chat} />
-              <ChatRowWork chat={chat} />
-            </span>
-          </span>
-        </div>
+          </div>
+        </BotCliEndedTooltip>
       </BotChatContextMenu>
       {open ? (
         <div className="mb-1 ml-6 flex flex-col @max-[240px]:ml-3.5">

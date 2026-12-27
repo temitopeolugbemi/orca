@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { BOT_WORK_KINDS } from '../../../../shared/bots/bot-change-scope'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
@@ -12,25 +11,13 @@ import {
   type BotChatTreeWorker
 } from '../../../../shared/bots/bot-chat-tree'
 import { botChatTreeCursor, mergeShownFinished } from '../../../../shared/bots/bot-chat-tree-model'
-import { createBotHostRead, useBotHostRead, type BotHostReadState } from './use-bot-host-read'
+import { useBotHostRead, type BotHostReadState } from './use-bot-host-read'
+import { chatTreeRead } from './bot-chat-tree-read'
 import { useBotHostReadState } from './use-bot-host-read-state'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { withViewerChatTabs } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-
-/** Work changes come in bursts, so reads start at most this often. */
-const CHAT_TREE_MIN_READ_GAP_MS = 1000
-
-// One read per bot for the panel and the sidebar alike; kept, so unfolding a bot again shows its chats at once.
-const chatTreeRead = createBotHostRead<BotChatTreeRead>(
-  'bots.chatTree',
-  (result: BotChatTreeRead) => result,
-  'Failed to read bot chats:',
-  BOT_WORK_KINDS,
-  CHAT_TREE_MIN_READ_GAP_MS,
-  true
-)
 
 export type BotChatTree = {
   /** Home first, then waiting on you, replying, newest; closed last. */

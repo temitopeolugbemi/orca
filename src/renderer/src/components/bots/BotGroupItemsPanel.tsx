@@ -102,16 +102,17 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const asking = merged.needs.length + merged.stoppedForSignIn.length > 0
   const rows = merged.shown.length > 0 || asking
   // Keep row placement stable until the group changes.
+  const botOfUid = merged.botOfUid
   const { placeOf, placed } = useMemo(() => {
     const groupIds = new Set(botGroupSessionIds([group, ...(group.threads ?? [])]))
     // A chat filter shows only the group's own chats, so then no row names another.
     const outsideGroup = (item: BotItem): boolean => !groupIds.has(item.chat.id)
     return {
       placeOf: (item: BotItem): string | null =>
-        outsideGroup(item) ? botItemChatName(item.chat, t) : null,
+        outsideGroup(item) ? botItemChatName(item.chat, t, botOfUid(item.uid)) : null,
       placed: outsideGroup
     }
-  }, [group, t])
+  }, [group, t, botOfUid])
   // Offline says so elsewhere; the line leads the folded sections rather than trailing them.
   const allClear =
     merged.ready &&

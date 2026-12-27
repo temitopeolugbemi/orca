@@ -32,6 +32,7 @@ import { PairedAskNeedRow } from './BotPairedAskNeedRow'
 import { connectorNeed } from './bot-connector-need'
 import { BotGroupFacePicturesContext, BotItemFaceFolded } from './items/bot-group-face-pictures'
 import { botItemGroupName } from '../../../../shared/bots/bot-item-status-name'
+import { desktopBotHome } from './desktop-bot-home'
 
 type ReportApproval = (key: string, approval: boolean) => void
 
@@ -201,14 +202,24 @@ const NeedItem = memo(function NeedItem({
   const t = useTranslate()
   switch (need.kind) {
     case 'chat': {
-      const title = t('bots.needs.chat', 'Your chat with {{name}}', { name: bot.name })
-      const onOpen = (): void => void openBotHomeTab(bot)
-      return bot.chatSessionId ? (
+      const home = desktopBotHome(bot)
+      const title =
+        home?.kind === 'cli'
+          ? t('bots.needs.cliHome', '{{name}}’s CLI Home', { name: bot.name })
+          : t('bots.needs.chat', 'Your chat with {{name}}', { name: bot.name })
+      const onOpen = (): void => {
+        if (home?.kind === 'chat') {
+          openBotSession(bot, home.sessionId)
+        } else {
+          void openBotHomeTab(bot)
+        }
+      }
+      return home?.kind === 'chat' ? (
         <SessionNeedRow
           bot={bot}
           needKey={need.key}
           title={title}
-          sessionId={bot.chatSessionId}
+          sessionId={home.sessionId}
           onOpen={onOpen}
           onApproval={onApproval}
         />

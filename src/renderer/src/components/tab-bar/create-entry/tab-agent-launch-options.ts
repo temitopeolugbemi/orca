@@ -36,6 +36,7 @@ export type TabAgentLaunchOption = {
   reason?: string
   /** In a bot's home: a chat with that bot, its Home Chat or a side chat on `agent`, not a bare agent. */
   botChat?: { bot: Bot; agent: BotAgent; home: boolean }
+  botCli?: Bot
 }
 
 /** Ids of a bot home's chat results; a pinned one that drops out keeps Enter from moving on. */

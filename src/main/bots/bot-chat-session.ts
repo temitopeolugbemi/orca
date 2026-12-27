@@ -140,9 +140,6 @@ export function botChatSessions(deps: BotChatDependencies) {
         replace(host, bot, of, moving)
       )
       await shown(host, bot, of, sessionId)
-      if (moving) {
-        await deps.bots.setHome(bot.id, of, sessionId, true)
-      }
       return sessionId
     })
 

@@ -29,18 +29,7 @@ import {
   useLiveTerminalTabTitle
 } from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
-import { useBotForChatTab } from '../../bots/bot-workspace'
-import { isBotHomeTab, isBotSideChatTab } from '../../../../../shared/bots/bot-home-tab'
-import {
-  botHomeOfSession,
-  botSharePersonName,
-  isOwnBotHome
-} from '../../../../../shared/bots/bot-home-of'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
-import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
-import { BotAvatar } from '../../bots/BotAvatar'
+import { useBotTabHome } from './use-bot-tab-home'
 import { BotGroupTabIcon, useBotGroupTabMembers } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
@@ -132,33 +121,18 @@ function TabBarItemRow({
   const namingFailure = useStructuredChatTabNamingFailure(
     item.type === 'agent-session' ? item.data : undefined
   )
-  const bot = useBotForChatTab(
-    worktreeId,
-    item.type === 'agent-session' ? item.data.executionHostId : undefined
-  )
-  // `bot` is the tab's own host's, or for a tab saved without a host the local bot once this app's
-  // records own the workspace; the session then names its Home, as the close command tests it.
-  const isBotChat = item.type === 'agent-session' && isBotHomeTab(item.data, bot)
-  const homeRule = useBotHomeRuleApplies(bot)
-  const ownHome = item.type === 'agent-session' && isOwnBotHome(bot, item.data.entityId)
-  const teammateOf =
-    item.type === 'agent-session' && bot && !ownHome
-      ? botHomeOfSession(bot, item.data.entityId)
-      : null
-  const teammateName =
-    bot && teammateOf && teammateOf !== 'owner'
-      ? botSharePersonName(bot, teammateOf.accountId)
-      : null
-  const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
+  const {
+    bot,
+    isHome,
+    isBotChat,
+    ownHome,
+    ruledHome,
+    ruledSideChat,
+    identityIcon,
+    identityDetail
+  } = useBotTabHome(item, worktreeId)
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
   const conversationName = ownHome ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
-  const ruledHome = useAppStore((state) => state.workspaceSessionReady && homeRule && isBotChat)
-  const ruledSideChat = useAppStore(
-    (state) =>
-      homeRule &&
-      item.type === 'agent-session' &&
-      isBotSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
-  )
   const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
   // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.
   const roomUnread = useAppStore(
@@ -192,7 +166,7 @@ function TabBarItemRow({
     ),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
     color: item.type === 'terminal' ? (item.data.color ?? null) : null,
-    ...(isBotChat ? { fixedFirst: true as const } : {})
+    ...(isHome ? { fixedFirst: true as const } : {})
   }
   const shared = {
     isActive,
@@ -220,11 +194,17 @@ function TabBarItemRow({
     return (
       <TerminalSortableTab
         {...sortableTabProps}
-        tab={resolveTerminalItemTab(
-          effectiveItem.data,
-          generatedTabTitlesEnabled,
-          terminalDisambiguation
-        )}
+        tab={{
+          ...resolveTerminalItemTab(
+            effectiveItem.data,
+            generatedTabTitlesEnabled,
+            terminalDisambiguation
+          ),
+          ...(isHome ? { title: t('bots.tabs.homeTitle', 'Home'), customTitle: null } : {})
+        }}
+        isBotHome={ruledHome}
+        identityIcon={identityIcon}
+        identityDetail={identityDetail}
         signalTitle={effectiveItem.data.title}
         canToggleViewMode={canToggleViewMode}
         isChatView={isChatView}
@@ -286,32 +266,8 @@ function TabBarItemRow({
         canPin={!ruledSideChat}
         isBotHome={ruledHome}
         canContinueInTerminal={bot === null}
-        identityIcon={
-          bot ? <BotAvatar bot={bot} className="size-3 rounded-[3px] text-3xs" /> : undefined
-        }
-        identityDetail={
-          isBotChat
-            ? sharedHost !== null || bot?.shareViewer
-              ? t(
-                  'bots.tabs.teammateHomeDetail',
-                  'Home: your main chat with this agent. Your requests and its replies to you land here.'
-                )
-              : t(
-                  'bots.tabs.homeDetail',
-                  "Home: the bot's main chat. Its memory, automations and requests from others land here."
-                )
-            : teammateName !== null
-              ? t(
-                  'bots.tabs.personHomeDetail',
-                  '{{name}}’s Home: their main chat with this agent.',
-                  {
-                    name: teammateName
-                  }
-                )
-              : bot
-                ? t('bots.tabs.sideDetail', 'Side chat: a separate topic with this bot.')
-                : undefined
-        }
+        identityIcon={identityIcon}
+        identityDetail={identityDetail}
       />
     )
   }

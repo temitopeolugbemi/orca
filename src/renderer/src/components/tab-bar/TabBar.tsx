@@ -17,6 +17,7 @@ import {
   useWorkspaceAgents
 } from '../bots/bot-workspace'
 import { homeBotLookupFor } from '../bots/bot-home-tab-order'
+import { useBotCliHomePaneKey } from '../bots/use-bot-cli-home-pane-key'
 import {
   useSharedBotHostShells,
   useSharedBotOwnerAgents
@@ -76,6 +77,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
   const bots = useWorkspaceAgents(worktreeId)
   // One catalog subscription: the page's agent (as useBotForWorkspace finds it) and each chat's Home lookup.
   const bot = findBotByWorkspace(bots, worktreeId)
+  const cliHomePaneKey = useBotCliHomePaneKey(bot)
   const sharedBot = bot !== null && sharedBotHostOf(bot.hostId) !== null
   const ownerAgents = useSharedBotOwnerAgents(bot, sharedBot, createMenu.newTabMenuOpen)
   const hostShells = useSharedBotHostShells(bot, sharedBot, createMenu.newTabMenuOpen, worktreeId)
@@ -88,8 +90,8 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     [bots, worktreeId, hostlessLocal]
   )
   const pinnedHomeId = useMemo(
-    () => findPinnedHomeTabId(projectedItems.orderedItems, homeBotFor),
-    [projectedItems.orderedItems, homeBotFor]
+    () => findPinnedHomeTabId(projectedItems.orderedItems, homeBotFor, cliHomePaneKey),
+    [projectedItems.orderedItems, homeBotFor, cliHomePaneKey]
   )
   // Why memoized: dnd-kit re-renders every tab in a context whose items array changes identity.
   const orderedItems = useMemo(

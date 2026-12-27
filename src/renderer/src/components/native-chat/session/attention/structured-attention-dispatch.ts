@@ -29,7 +29,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { readBots } from '@/lib/bot-catalog'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
-import { isOwnBotHome } from '../../../../../../shared/bots/bot-home-of'
+import { isDesktopOwnChatHome, desktopHomeChatSessionId } from '../../../bots/desktop-bot-home'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import {
   botGroupRoomMembers,
@@ -158,7 +158,7 @@ function dispatchStructuredAttention(
   }
   const row = state.agentStatusByPaneKey.get(paneKey)
   // The viewer's own Home is "Home"; every other chat, a teammate's Home too, by the host's name.
-  const tabLabel = isOwnBotHome(
+  const tabLabel = isDesktopOwnChatHome(
     findBotByWorkspace(readBots(), tab.worktreeId, tab.executionHostId),
     tab.entityId
   )
@@ -264,7 +264,7 @@ function isTablessBotChatNews(
       edge,
       tab,
       standIns: readBotBackgroundSessionTabs(),
-      homeChatSessionId: bot.chatSessionId,
+      homeChatSessionId: desktopHomeChatSessionId(bot),
       ownChatPaneKeys: readBotOwnChats(bot)?.map((chat) => chat.paneKey)
     })
   )

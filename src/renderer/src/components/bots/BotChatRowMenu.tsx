@@ -2,7 +2,7 @@
 // Open, then Delete chat (stopping it when it runs), off with the reason while it can't go. The live
 // Home, where the agent's mail and connectors land, has no Delete.
 import type React from 'react'
-import { ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Ellipsis, House, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -27,6 +27,8 @@ import {
 } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
 import type { Bot } from '../../../../shared/bot-types'
 import { botChatOffersDelete, type BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import { makeBotSessionHome } from './bot-session-menu-actions'
+import { canMakeBotSessionHome } from './bot-session-menu-eligibility'
 
 type MenuKind = 'dropdown' | 'context'
 
@@ -53,6 +55,12 @@ function BotChatMenuItems({
         <ArrowUpRight className="size-3.5" />
         {t('bots.chats.open', 'Open')}
       </Item>
+      {canMakeBotSessionHome(bot, chat) ? (
+        <Item onSelect={() => void makeBotSessionHome(bot, chat)}>
+          <House className="size-3.5" />
+          {t('bots.chats.makeHome', 'Make Home')}
+        </Item>
+      ) : null}
       {botChatOffersDelete(chat) ? (
         <>
           <Separator />
@@ -97,7 +105,7 @@ function DeleteItem({
 
 /** Whether the row offers the menu: a terminal-only run has no chat to delete. */
 export function botChatHasMenu(chat: BotChatTreeChat): boolean {
-  return !chat.run
+  return !chat.run && !(chat.kind === 'cli' && chat.sessionLive !== true)
 }
 
 /** Right-click on the row opens the menu. */

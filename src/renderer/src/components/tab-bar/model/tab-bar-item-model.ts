@@ -24,6 +24,7 @@ export type TabBarItem =
       id: string
       unifiedTabId: string
       isPinned: boolean
+      executionHostId?: Tab['executionHostId']
       data: TerminalTab & { unifiedTabId?: string }
     }
   | {
@@ -133,6 +134,7 @@ export function buildOrderedTabItems({
         id,
         unifiedTabId: terminal.unifiedTabId ?? unifiedTab?.id ?? terminal.id,
         isPinned: unifiedTab?.isPinned === true,
+        executionHostId: unifiedTab?.executionHostId,
         data: terminal
       })
       continue

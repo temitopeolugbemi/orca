@@ -9,17 +9,21 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
+import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
 /** Whether a chat's tab is the one in front, its fold toggle, and a flash of its pane for a press
  *  on the row of the chat already in front, for a row whose list reads its fold. */
 export function useBotChatPress(
   bot: Pick<Bot, 'hostId' | 'id' | 'folderWorkspaceId'>,
-  chatId: string
+  chat: Pick<BotChatTreeChat, 'chatId' | 'kind' | 'paneKey' | 'sessionLive'>
 ): {
   active: boolean
   toggle: (open: boolean) => void
   highlight: () => void
 } {
+  const { chatId } = chat
+  const cliPane = chat.kind === 'cli' && chat.paneKey ? parsePaneKey(chat.paneKey) : null
   const homeKey = useMemo(() => folderWorkspaceKey(bot.folderWorkspaceId), [bot.folderWorkspaceId])
   const setBotChatFold = useAppStore((s) => s.setBotChatFold)
   const active = useAppStore((s) => {
@@ -28,6 +32,17 @@ export function useBotChatPress(
       return false
     }
     const tab = selectFrontTab(s)
+    if (tab?.executionHostId && tab.executionHostId !== bot.hostId) {
+      return false
+    }
+    if (chat.kind === 'cli') {
+      return (
+        chat.sessionLive === true &&
+        tab?.contentType === 'terminal' &&
+        tab.entityId === cliPane?.tabId &&
+        s.terminalLayoutsByTabId[tab.entityId]?.activeLeafId === cliPane?.leafId
+      )
+    }
     return tab?.contentType === 'agent-session' && tab.entityId === chatId
   })
   return {

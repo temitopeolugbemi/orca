@@ -15,7 +15,7 @@ import { usePublishBotNeedsYou } from './bot-needs-you-published'
 import { useBotActivity } from './use-bot-activity'
 import { useBotChatTree } from './use-bot-chat-tree'
 import { useBotConnectorEntries, type BotConnectorEntry } from './bot-connector-entries'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { useBotHomePaneKey } from './use-bot-home-pane-key'
 import { usePairedServerAsks } from './use-paired-server-asks'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -29,10 +29,9 @@ export function useBotNow(bot: Bot | null): BotNowView {
   const others = useBotOthersWorkScope(bot)
   const agentHostId = bot?.hostId ?? LOCAL_EXECUTION_HOST_ID
   const activity = useBotActivity(bot)
+  const homePaneKey = useBotHomePaneKey(bot)
   const chatState = useAppStore((s) =>
-    bot?.chatSessionId
-      ? (s.agentStatusByPaneKey.get(chatPaneKey(bot.chatSessionId))?.state ?? null)
-      : null
+    homePaneKey ? (s.agentStatusByPaneKey.get(homePaneKey)?.state ?? null) : null
   )
   const { chats } = useBotChatTree(bot)
   const waitingChats = useMemo(() => botWaitingChats(chats), [chats])

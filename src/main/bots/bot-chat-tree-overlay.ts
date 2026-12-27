@@ -27,6 +27,7 @@ export function overlayBotChats(
       return {
         chatId: chat.chatId,
         ...(chat.kind ? { kind: chat.kind } : {}),
+        ...(chat.kind === 'cli' ? { paneKey: chat.paneKey } : {}),
         ...(chat.sessionLive !== undefined ? { sessionLive: chat.sessionLive } : {}),
         ...(chat.ownerChat ? { ownerChat: true } : {}),
         ...(chat.whoseHome ? { whoseHome: chat.whoseHome } : {}),

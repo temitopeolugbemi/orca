@@ -24,6 +24,7 @@ import {
   shouldConfirmRunningTerminalClose
 } from './running-terminal-close-guard'
 import { closeLocalTerminalTabState } from './close-local-terminal-tab-state'
+import { guardBotCliHomeClose } from '../../bots/bot-cli-home-close-guard'
 import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { hasSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import { getTerminalIncarnationHandle } from './terminal-close-incarnation'
@@ -41,6 +42,7 @@ import {
 
 type CloseTerminalTabOptions = {
   force?: boolean
+  checkedBotCliHome?: string
   rejectPinned?: boolean
   /** PTY whose lifecycle event initiated the host close. */
   lifecyclePtyId?: string
@@ -91,6 +93,26 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
     return
   }
   const { worktreeId: owningWorktreeId, terminalTabId } = target
+  if (
+    options.reason === 'user' &&
+    !options.rejectPinned &&
+    !options.lifecyclePtyId &&
+    !options.localPtyTeardownOwnedExternally &&
+    !(options.force && options.skipRunningProcessConfirm && !options.checkedBotCliHome) &&
+    guardBotCliHomeClose(
+      { worktreeId: owningWorktreeId, tabId: terminalTabId },
+      ({ sessionId, confirmed }) =>
+        closeTerminalTab(tabId, {
+          ...options,
+          checkedBotCliHome: sessionId,
+          ...(confirmed ? { force: true, skipRunningProcessConfirm: true } : {})
+        }),
+      options.onCancel,
+      options.checkedBotCliHome
+    )
+  ) {
+    return
+  }
   // Unrouted closes still prune and record locally; unproven-host PTY teardown fails closed independently.
   const worktreeRoute = resolveTerminalCloseRoute(state, owningWorktreeId, terminalTabId)
 
