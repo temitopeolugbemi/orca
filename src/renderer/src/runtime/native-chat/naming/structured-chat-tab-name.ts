@@ -8,6 +8,11 @@ import {
 } from '../session-ownership/structured-agent-session-owner'
 import { getStructuredAgentSessionStatusFeed } from '../status/structured-agent-session-status-feed'
 import { structuredChatShownName } from './structured-chat-shown-name'
+import { readBots } from '@/lib/bot-catalog-snapshot'
+import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
+import { findBotForChatTab } from '@/components/bots/bot-workspace'
+import { desktopBotChatTabName } from '@/components/bots/bot-chat-tab-name'
+import { translate } from '@/i18n/i18n'
 
 type ChatTabNameSource = Pick<
   Tab,
@@ -23,13 +28,24 @@ export function resolveStructuredChatTabName(
 ): StructuredChatTabName {
   const owner = structuredAgentSessionOwnerForTab(state, tab)
   const target = structuredAgentSessionTargetForHost(owner)
-  const name = target
-    ? structuredChatShownName(getStructuredAgentSessionStatusFeed(target), tab.entityId)
-    : undefined
+  const feed = target ? getStructuredAgentSessionStatusFeed(target) : null
+  const name = feed ? structuredChatShownName(feed, tab.entityId) : null
+  const shownName = desktopBotChatTabName(
+    tab,
+    findBotForChatTab(
+      readBots(),
+      tab.worktreeId,
+      tab.executionHostId,
+      hostlessChatsAreLocal(state, tab.worktreeId)
+    ),
+    feed?.getNamingSnapshot().get(tab.entityId),
+    isAgentSessionConversationName(name) ? name : null,
+    translate
+  )
   return {
     owner,
     sessionId: tab.entityId,
-    savedName: tab.customLabel?.trim() || (isAgentSessionConversationName(name) ? name : null)
+    savedName: tab.customLabel?.trim() || shownName
   }
 }
 
@@ -72,6 +88,20 @@ export function readStructuredChatSessionNamingOnTabHost(
   const feed = target ? getStructuredAgentSessionStatusFeed(target) : null
   const note = feed?.getNamingSnapshot().get(sessionId)
   return feed && note
-    ? { name: structuredChatShownName(feed, sessionId), forked: !!note.forkedFrom }
+    ? {
+        name: desktopBotChatTabName(
+          { ...tab, entityId: sessionId },
+          findBotForChatTab(
+            readBots(),
+            tab.worktreeId,
+            tab.executionHostId,
+            hostlessChatsAreLocal(state, tab.worktreeId)
+          ),
+          note,
+          structuredChatShownName(feed, sessionId),
+          translate
+        ),
+        forked: !!note.forkedFrom
+      }
     : undefined
 }

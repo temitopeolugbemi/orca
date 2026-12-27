@@ -1597,6 +1597,9 @@
     }
   },
   "bots": {
+    "newCliSession": {
+      "action": "New CLI session (Claude Code)"
+    },
     "home": {
       "draftInChat": "Draft opened in Chat because Home is a CLI session."
     },

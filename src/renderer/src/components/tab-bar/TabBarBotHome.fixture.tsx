@@ -9,10 +9,12 @@ import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-t
 import {
   CLI_HOME_SESSION_ID,
   CLI_HOME_TAB_ID,
-  fixtureCliHomeRows
+  fixtureCliHomeRows,
+  stubBotHomeChatName
 } from '../../component-fixtures/fixture-bot-cli-home'
 import { stubBots } from '../../component-fixtures/fixture-bots'
 import { mascotAvatar } from '../../../../shared/bot-avatar'
+import { BOT_HOME_NAME } from '../../../../shared/bots/bot-home-of'
 import TabBar from './TabBar'
 
 const bot: Bot = {
@@ -68,7 +70,7 @@ function chatTab(
 }
 
 const cliChat = {
-  ...chatTab('home-tab', bot.chatSessionId!, 'Chat', 1),
+  ...chatTab('home-tab', bot.chatSessionId!, BOT_HOME_NAME, 1),
   isPinned: false
 }
 const cliTerminal: TerminalTab = {
@@ -103,19 +105,21 @@ function BotHomeTabsFixture({
   homeColor = null,
   homeIndex = 0,
   homeActive = false,
-  cliHome = false
+  cliHome = false,
+  sideHome = false
 }: {
   sideChats: number
   /** Where the stored order holds Home, as after a restore or a new tab landed ahead of it. */
   homeIndex?: number
   homeActive?: boolean
   cliHome?: boolean
+  sideHome?: boolean
   /** Mirrors TabGroupPanel's header: drag handle, quick commands and pane actions share the strip's width. */
   paneHeader?: boolean
   homeColor?: string | null
 }): React.JSX.Element {
   const tabs = [
-    cliHome ? cliChat : chatTab('home-tab', bot.chatSessionId!, 'Home', 0, homeColor),
+    cliHome || sideHome ? cliChat : chatTab('home-tab', bot.chatSessionId!, 'Home', 0, homeColor),
     ...Array.from({ length: sideChats }, (_, index) =>
       chatTab(
         `side-${index}`,
@@ -132,7 +136,7 @@ function BotHomeTabsFixture({
     order.splice(homeIndex, 0, tabs[0]!.id)
   }
   const [activeTabId, setActiveTabId] = useState(
-    homeActive ? (cliHome ? CLI_HOME_TAB_ID : tabs[0]!.id) : tabs.at(-1)!.id
+    homeActive ? (cliHome ? CLI_HOME_TAB_ID : sideHome ? 'side-0' : tabs[0]!.id) : tabs.at(-1)!.id
   )
   const tabBar = (
     <TabBar
@@ -207,6 +211,7 @@ export const cliHomePinned = defineFixture({
     }
   },
   setup: () => {
+    stubBotHomeChatName(bot.chatSessionId!)
     stubBots(
       [
         {
@@ -224,6 +229,36 @@ export const cliHomePinned = defineFixture({
     )
   },
   render: () => <BotHomeTabsFixture sideChats={1} homeActive cliHome />
+})
+
+const sideHomeTab = chatTab('side-0', 'side-chat-0', SIDE_TITLES[0]!, 0)
+export const sideChatHome = defineFixture({
+  width: 620,
+  store: {
+    ...STORE,
+    unifiedTabsByWorktree: { [WORKSPACE_ID]: [sideHomeTab, cliChat] },
+    groupsByWorktree: {
+      [WORKSPACE_ID]: [
+        {
+          id: GROUP_ID,
+          worktreeId: WORKSPACE_ID,
+          activeTabId: sideHomeTab.id,
+          tabOrder: [sideHomeTab.id, cliChat.id]
+        }
+      ]
+    }
+  },
+  setup: () => {
+    stubBotHomeChatName(bot.chatSessionId!)
+    stubBots([
+      {
+        ...bot,
+        avatar: mascotAvatar('G1'),
+        home: { kind: 'chat', sessionId: sideHomeTab.entityId }
+      }
+    ])
+  },
+  render: () => <BotHomeTabsFixture sideChats={1} homeActive sideHome />
 })
 
 export const homeOnly = defineFixture({

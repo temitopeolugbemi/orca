@@ -168,7 +168,7 @@ it('limits Make Home and CLI launch to local owners outside setup and teammate v
     expect(canMakeBotSessionHome(bot, chat)).toBe(false)
     expect(canLaunchBotCliSession(bot)).toBe(false)
     newMenu(bot)
-    expect(screen.queryByRole('menuitem', { name: 'New CLI session' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'New CLI session (Claude Code)' })).toBeNull()
     expect(buildBotNewChatSearchOptions(bot, []).some((option) => option.botCli)).toBe(false)
     cleanup()
   }
@@ -178,7 +178,7 @@ it('limits Make Home and CLI launch to local owners outside setup and teammate v
 
 it('launches a CLI session from the new menu and reveals its persisted pane without moving Home', async () => {
   newMenu(fixture.bot)
-  await select('New CLI session')
+  await select('New CLI session (Claude Code)')
   const cli = fixture.store.listRecords().find((record) => record.kind === 'cli')
   expect(cli?.cli).toBeDefined()
   const pane = parsePaneKey(cli?.cli?.paneKey ?? '')
@@ -200,7 +200,7 @@ it('launches a CLI session from the new menu and reveals its persisted pane with
 it('finds New CLI session through the matching bot search option', async () => {
   const options = buildBotNewChatSearchOptions(fixture.bot, [{ agent: 'claude' }])
   const matches = findMatchingTabAgentLaunchOptions('cli', options)
-  expect(matches.map((option) => option.label)).toEqual(['New CLI session'])
+  expect(matches.map((option) => option.label)).toEqual(['New CLI session (Claude Code)'])
   expect(matches[0]?.botCli).toBe(fixture.bot)
 })
 

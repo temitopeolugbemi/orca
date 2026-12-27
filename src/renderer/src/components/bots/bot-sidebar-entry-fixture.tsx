@@ -20,6 +20,7 @@ import { SidebarBotsSection } from './SidebarBotsSection'
 import { pruneBotSidebarPaging } from './bot-sidebar-paging'
 import { pruneBotSidebarOlderChats } from './use-bot-sidebar-older-chats'
 import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
+import { fixtureCliTerminalTabs } from '../../component-fixtures/fixture-bot-cli-home'
 
 export const NOW = Date.now()
 export const HOUR = 3_600_000
@@ -124,6 +125,15 @@ export function fixtureFor(
   return defineFixture({
     width: 260,
     store: {
+      ...(home?.kind === 'cli'
+        ? {
+            tabsByWorktree: {
+              [folderWorkspaceKey(BOT.folderWorkspaceId)]: fixtureCliTerminalTabs(
+                folderWorkspaceKey(BOT.folderWorkspaceId)
+              )
+            }
+          }
+        : {}),
       folderWorkspaces: [
         makeFolderWorkspace({
           id: BOT.folderWorkspaceId,

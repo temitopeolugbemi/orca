@@ -5,6 +5,7 @@ import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translat
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
+import { useBotCliRowTitle } from './use-bot-cli-row-title'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   botChatFoldKey,
@@ -312,7 +313,7 @@ function BotSidebarChat({
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
   const { active, toggle, highlight } = useBotChatPress(bot, chat)
-  const title = chatTitle(t, chat)
+  const title = useBotCliRowTitle(bot, chat) ?? chatTitle(t, chat)
   const label = useBotChatLabel(chat, title)
   const lifetime = useBotCliLifetimeLabel(chat)
   const trailing = lifetime ?? trailingText(t, view.trailing, intlLocale)

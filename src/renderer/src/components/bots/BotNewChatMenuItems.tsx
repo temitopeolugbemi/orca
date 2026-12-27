@@ -46,7 +46,7 @@ export function BotNewChatMenuItems({
         <DropdownMenuItem variant="create" onSelect={() => void newCliSession()}>
           <Terminal className="size-3.5" />
           <span className="min-w-0 flex-1 truncate">
-            {t('bots.newCliSession.action', 'New CLI session')}
+            {t('bots.newCliSession.action', 'New CLI session (Claude Code)')}
           </span>
         </DropdownMenuItem>
       ) : null}

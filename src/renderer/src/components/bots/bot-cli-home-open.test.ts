@@ -115,6 +115,61 @@ it('opens a side-chat Home by its own identity rather than the permanent Chat', 
   expect(boundary.methods).toEqual([])
 })
 
+it('opens a draft unsent in the side-chat Home and focuses that composer', async () => {
+  const side = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  await fixture.createChat(side)
+  await fixture.home('chat', side)
+  writeNativeChatDraftCache(structuredAgentSessionDraftScopeKey(side), '')
+  writeNativeChatDraftCache(structuredAgentSessionDraftScopeKey(CHAT), 'Keep my Chat draft')
+  expect(await settled(openBotHomeTab(fixture.bot, { draft: 'Prepare the weekly update' }))).toBe(
+    true
+  )
+  expect(readNativeChatDraftCache(structuredAgentSessionDraftScopeKey(side))).toBe(
+    'Prepare the weekly update'
+  )
+  expect(readNativeChatDraftCache(structuredAgentSessionDraftScopeKey(CHAT))).toBe(
+    'Keep my Chat draft'
+  )
+  expect(boundary.chat).toHaveBeenCalledExactlyOnceWith(fixture.bot, side)
+  expect(boundary.composer).toHaveBeenCalledExactlyOnceWith(`structured-agent-session-${side}`, {
+    revealDraft: true
+  })
+  expect(boundary.methods).toEqual([])
+  expect(boundary.reveal).not.toHaveBeenCalled()
+  expect(toast.info).not.toHaveBeenCalled()
+})
+
+it('keeps a Chat Home draft unsent in Chat with focus and no CLI notice', async () => {
+  await fixture.home('chat', CHAT)
+  expect(await settled(openBotHomeTab(fixture.bot, { draft: 'Review this draft' }))).toBe(true)
+  expect(readNativeChatDraftCache(structuredAgentSessionDraftScopeKey(CHAT))).toBe(
+    'Review this draft'
+  )
+  expect(boundary.methods).toEqual(['bots.chat.open'])
+  expect(boundary.composer).toHaveBeenCalledExactlyOnceWith(`structured-agent-session-${CHAT}`, {
+    revealDraft: true
+  })
+  expect(toast.info).not.toHaveBeenCalled()
+  expect(boundary.reveal).not.toHaveBeenCalled()
+})
+
+it('leaves drafts and composer focus alone when the side-chat Home cannot open', async () => {
+  const side = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  await fixture.createChat(side)
+  await fixture.home('chat', side)
+  writeNativeChatDraftCache(structuredAgentSessionDraftScopeKey(side), 'Keep my side draft')
+  boundary.chat.mockResolvedValueOnce(false)
+  expect(await settled(openBotHomeTab(fixture.bot, { draft: 'Do not place this draft' }))).toBe(
+    false
+  )
+  expect(readNativeChatDraftCache(structuredAgentSessionDraftScopeKey(side))).toBe(
+    'Keep my side draft'
+  )
+  expect(readNativeChatDraftCache(structuredAgentSessionDraftScopeKey(CHAT))).toBe('')
+  expect(boundary.composer).not.toHaveBeenCalled()
+  expect(toast.info).not.toHaveBeenCalled()
+})
+
 it('leaves a cancelled CLI Home open without changing focus', async () => {
   const cli = await fixture.launch()
   await fixture.home('cli', cli.sessionId)

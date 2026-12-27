@@ -4,6 +4,9 @@ import {
   useAppStateValue
 } from '@/store/retained-views/app-state-view'
 import { useCallback, useEffect, useMemo } from 'react'
+import { useBotForChatTab } from '@/components/bots/bot-workspace'
+import { desktopBotChatTabName } from '@/components/bots/bot-chat-tab-name'
+import { useTranslate } from '@/i18n/use-translate'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type {
@@ -52,6 +55,16 @@ export function useStructuredChatNaming(
   executionHostId: string | null | undefined,
   sessionId: string | null | undefined
 ): StructuredChatNaming {
+  return useChatNamingOnTab(executionHostId, sessionId)
+}
+
+function useChatNamingOnTab(
+  executionHostId: string | null | undefined,
+  sessionId: string | null | undefined,
+  tab?: Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId'>
+): StructuredChatNaming {
+  const t = useTranslate()
+  const bot = useBotForChatTab(tab?.worktreeId ?? null, tab?.executionHostId)
   const note = useStructuredSessionSummaryField(executionHostId, sessionId, (summary) => summary)
   const sourceId = structuredChatNameReadsSource(note ?? undefined)
   const sourceSavedName = useStructuredSessionSummaryField(
@@ -63,10 +76,16 @@ export function useStructuredChatNaming(
     // Unchecked wire data from a paired host: drop a name no record store would hold.
     const shown = note ? agentSessionShownName(note, sourceSavedName ?? undefined) : null
     return {
-      name: isAgentSessionConversationName(shown) ? shown : null,
+      name: desktopBotChatTabName(
+        tab,
+        bot,
+        note,
+        isAgentSessionConversationName(shown) ? shown : null,
+        t
+      ),
       forkSourceId: structuredChatForkSourceId(note ?? undefined)
     }
-  }, [note, sourceSavedName])
+  }, [note, sourceSavedName, tab, bot, t])
 }
 
 const NAMING_ERROR_MESSAGE_LIMIT = 1024
@@ -132,7 +151,7 @@ export function useStructuredChatTabNaming(
   const owner = useAppStateValue((state) =>
     tab ? structuredAgentSessionOwnerForTab(state, tab) : null
   )
-  return useStructuredChatNaming(owner, tab?.entityId)
+  return useChatNamingOnTab(owner, tab?.entityId, tab)
 }
 
 /** The tab's chat, its owning host and its naming failure, for the tab's hover card. */

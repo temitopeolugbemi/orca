@@ -2,7 +2,7 @@
 /// <reference path="../../../../types/build-constants.d.ts" />
 // @vitest-environment happy-dom
 // @orca-isolated-worker -- Renderer rows consume the real owner RPC tree and session store.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
@@ -18,6 +18,8 @@ import { openWorkspaceChatRow } from './bot-session-open'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import type { TerminalPaneRevealTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type * as WorkspaceTarget from './workspace-agent-target'
+import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+import { getAppLiveTabTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
 
 const boundary = vi.hoisted(() => ({
   reveal: vi.fn<(target: TerminalPaneRevealTarget) => boolean>(() => true),
@@ -75,6 +77,104 @@ async function row(sessionId: string): Promise<BotChatTreeChat> {
   }
   return chat
 }
+
+function sidebar(tree: Awaited<ReturnType<typeof fixture.tree>>): void {
+  render(
+    <BotSidebarChats
+      bot={fixture.bot}
+      tree={{
+        ...tree,
+        state: 'ready',
+        landed: true,
+        refreshFailed: false,
+        changeUnread: false,
+        loadMore: () => {},
+        retry: () => {}
+      }}
+      workspaces={[]}
+      allWorkspaces={[]}
+      lineageChildrenByParentIdentity={new Map()}
+      activeLine={undefined}
+      steps={{}}
+      onStep={() => {}}
+      showOlder
+      onToggleOlder={() => {}}
+      onOpen={() => {}}
+    />,
+    { wrapper }
+  )
+}
+
+async function titledCli(title: string, customTitle: string | null = null) {
+  const cli = await fixture.launch()
+  const pane = parsePaneKey(cli.paneKey)
+  if (!pane) {
+    throw new Error('CLI session has no terminal address')
+  }
+  const tab: TerminalTab = {
+    id: pane.tabId,
+    ptyId: cli.ptyId,
+    worktreeId: 'folder:w1',
+    title,
+    customTitle,
+    color: null,
+    sortOrder: 0,
+    createdAt: 1,
+    launchAgent: 'claude'
+  }
+  const tabs = useAppStore.getState().tabsByWorktree['folder:w1'] ?? []
+  useAppStore.setState({ tabsByWorktree: { 'folder:w1': [...tabs, tab] } })
+  return { cli, tab }
+}
+
+it('shows two live CLI terminal titles in Chats and follows live title changes', async () => {
+  const first = await titledCli('✳ Release notes')
+  const second = await titledCli('Provider title', 'Review queue')
+  panel(await row(first.cli.sessionId))
+  panel(await row(second.cli.sessionId))
+  expect(
+    screen.queryByRole('button', { name: 'Release notes · CLI session · Live' })
+  ).not.toBeNull()
+  expect(screen.queryByRole('button', { name: 'Review queue · CLI session · Live' })).not.toBeNull()
+  await act(async () => {
+    getAppLiveTabTitleStore()?.applyUpdates({ terminalTitles: [[first.tab.id, '✳ Final review']] })
+  })
+  expect(screen.queryByRole('button', { name: 'Final review · CLI session · Live' })).not.toBeNull()
+  expect(screen.queryByRole('button', { name: 'Release notes · CLI session · Live' })).toBeNull()
+})
+
+it('shows two distinct live CLI terminal titles in the sidebar', async () => {
+  await titledCli('✳ Release notes')
+  await titledCli('Provider title', 'Review queue')
+  sidebar(await fixture.tree())
+  expect(
+    screen.queryByRole('button', { name: 'Release notes · CLI session · Live' })
+  ).not.toBeNull()
+  expect(screen.queryByRole('button', { name: 'Review queue · CLI session · Live' })).not.toBeNull()
+})
+
+it('keeps CLI Home and ended labels and falls back when a live terminal tab is absent', async () => {
+  const ended = await titledCli('Old terminal title')
+  await settled(recordBotCliPtyExit(ended.cli.ptyId, true))
+  const absent = await fixture.launch()
+  const home = await titledCli('Current terminal title')
+  await fixture.home('cli', home.cli.sessionId)
+  panel(await row(ended.cli.sessionId))
+  panel(await row(absent.sessionId))
+  panel(await row(home.cli.sessionId))
+  expect(screen.queryByRole('button', { name: 'CLI session · Ended' })).not.toBeNull()
+  expect(screen.queryByRole('button', { name: 'CLI session · Live' })).not.toBeNull()
+  expect(screen.queryByRole('button', { name: 'Home · CLI Home · Live' })).not.toBeNull()
+  expect(screen.queryByText('Old terminal title')).toBeNull()
+  expect(screen.queryByText('Current terminal title')).toBeNull()
+  cleanup()
+  sidebar(await fixture.tree())
+  expect(screen.queryByRole('button', { name: 'CLI session · Ended' })).not.toBeNull()
+  expect(screen.queryByRole('button', { name: 'CLI session · Live' })).not.toBeNull()
+  expect(screen.queryByRole('button', { name: 'Home · CLI Home · Live' })).not.toBeNull()
+  expect(screen.queryByText('Old terminal title')).toBeNull()
+  expect(screen.queryByText('Current terminal title')).toBeNull()
+})
 
 it('opens a live CLI Home from the Chats tab at its persisted terminal address', async () => {
   const cli = await fixture.launch()

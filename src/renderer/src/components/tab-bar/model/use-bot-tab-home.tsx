@@ -11,6 +11,7 @@ import {
   isOwnBotHome
 } from '../../../../../shared/bots/bot-home-of'
 import { useBotForChatTab } from '../../bots/bot-workspace'
+import { isDesktopPermanentChatAwayFromHome } from '../../bots/bot-chat-tab-name'
 import { isDesktopBotHomeTab, readDesktopHomeTabAddress } from '../../bots/bot-home-tab-address'
 import { useBotCliHomePaneKey } from '../../bots/use-bot-cli-home-pane-key'
 import { BotAvatar } from '../../bots/BotAvatar'
@@ -72,13 +73,18 @@ export function useBotTabHome(item: TabBarItem, worktreeId: string) {
               'bots.tabs.homeDetail',
               "Home: the bot's main chat. Its memory, automations and requests from others land here."
             )
-        : teammateName !== null
-          ? t('bots.tabs.personHomeDetail', '{{name}}’s Home: their main chat with this agent.', {
-              name: teammateName
-            })
-          : bot
-            ? t('bots.tabs.sideDetail', 'Side chat: a separate topic with this bot.')
-            : undefined
+        : item.type === 'agent-session' && isDesktopPermanentChatAwayFromHome(item.data, bot)
+          ? t(
+              'bots.tabs.chatAwayFromHomeDetail',
+              "Chat: the bot's main chat. Home is another session."
+            )
+          : teammateName !== null
+            ? t('bots.tabs.personHomeDetail', '{{name}}’s Home: their main chat with this agent.', {
+                name: teammateName
+              })
+            : bot
+              ? t('bots.tabs.sideDetail', 'Side chat: a separate topic with this bot.')
+              : undefined
   return {
     bot,
     isHome,

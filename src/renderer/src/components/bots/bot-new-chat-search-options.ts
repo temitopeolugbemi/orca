@@ -50,7 +50,7 @@ export function buildBotNewChatSearchOptions(
   if (!canLaunchBotCliSession(bot, workspaceId)) {
     return [home, ...sideChats]
   }
-  const cliLabel = t('bots.newCliSession.action', 'New CLI session')
+  const cliLabel = t('bots.newCliSession.action', 'New CLI session (Claude Code)')
   return [
     home,
     ...sideChats,

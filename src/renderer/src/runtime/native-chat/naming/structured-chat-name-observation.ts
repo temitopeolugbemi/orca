@@ -18,6 +18,11 @@ import {
 import { isUnifiedTabOwnedByWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import {
+  getTranslationResourceVersion,
+  subscribeTranslationResourceVersion
+} from '@/i18n/translation-resource-version'
 
 type NamingFeedStamp = { feed: unknown; revision: number }
 
@@ -45,7 +50,12 @@ export function getStructuredChatTabNames(): StructuredChatTabNames {
   const state = useAppStore.getState()
   // The chat list keeps its identity across terminal title and focus writes, so those skip the rescan.
   const chats = getStructuredAgentSessionTabs(state.unifiedTabsByWorktree)
-  const nextInputs = [chats, ...structuredAgentSessionOwnerInputs(state)]
+  const nextInputs = [
+    chats,
+    readBots(),
+    getTranslationResourceVersion(),
+    ...structuredAgentSessionOwnerInputs(state)
+  ]
   if (shallow(inputs, nextInputs) && namingStatesMatchLive()) {
     return snapshot
   }
@@ -128,9 +138,13 @@ function observe(): () => void {
       reconcile()
     }
   })
+  const stopBots = subscribeToBotChanges(notice)
+  const stopTranslations = subscribeTranslationResourceVersion(notice)
   reconcile()
   return () => {
     stopStore()
+    stopBots()
+    stopTranslations()
     feeds.forEach((stop) => stop())
   }
 }

@@ -1,6 +1,10 @@
 import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { fixtureChat } from './fixture-bot-panel'
+import type { TerminalTab } from '../../../shared/workspace-layout/terminal-tab-types'
+import type { AgentSessionConversationName } from '../../../shared/agent-session/agent-session-wire'
+import { BOT_HOME_NAME } from '../../../shared/bots/bot-home-of'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 
 export const CLI_HOME_SESSION_ID = 'cli-home'
 export const CLI_HOME_TAB_ID = 'cli-home-tab'
@@ -19,13 +23,19 @@ export function fixtureCliHomeRows(ownerChatId: string): BotChatTreeChat[] {
       paneKey: CLI_HOME_PANE_KEY,
       lastActiveAt: now
     }),
-    fixtureChat('cli-side', 'Review release notes', {
+    fixtureChat('cli-side', 'CLI session', {
       kind: 'cli',
       sessionLive: true,
       paneKey: makePaneKey('cli-side-tab', '10000000-0000-4000-8000-000000000002'),
       lastActiveAt: now - 60_000
     }),
-    fixtureChat('cli-ended', 'Check build logs', {
+    fixtureChat('cli-review', 'CLI session', {
+      kind: 'cli',
+      sessionLive: true,
+      paneKey: makePaneKey('cli-review-tab', '10000000-0000-4000-8000-000000000003'),
+      lastActiveAt: now - 90_000
+    }),
+    fixtureChat('cli-ended', 'CLI session', {
       kind: 'cli',
       sessionLive: false,
       closed: true,
@@ -39,4 +49,39 @@ export function fixtureCliHomeRows(ownerChatId: string): BotChatTreeChat[] {
       lastActiveAt: now - 3 * 60_000
     })
   ]
+}
+
+export function fixtureCliTerminalTabs(workspaceId: string): TerminalTab[] {
+  const terminals: [string, string][] = [
+    [CLI_HOME_TAB_ID, '✳ Build notes'],
+    ['cli-side-tab', '✳ Release notes'],
+    ['cli-review-tab', '✳ Review queue']
+  ]
+  return terminals.map(([id, title], index) => ({
+    id,
+    title,
+    ptyId: `fixture-${id}-pty`,
+    worktreeId: workspaceId,
+    customTitle: null,
+    color: null,
+    sortOrder: index,
+    createdAt: index,
+    launchAgent: 'claude'
+  }))
+}
+
+export function stubBotHomeChatName(sessionId: string): void {
+  const name: AgentSessionConversationName = {
+    sessionId,
+    conversationName: BOT_HOME_NAME,
+    conversationNameSource: 'user',
+    forkedFrom: null
+  }
+  const names = new Map([[sessionId, name]])
+  Object.assign(getStructuredAgentSessionStatusFeed({ kind: 'local' }), {
+    getNamingSnapshot: () => names,
+    getNamingRevision: () => 1,
+    activate: () => () => {},
+    subscribeSession: () => () => {}
+  })
 }

@@ -29754,7 +29754,7 @@
       "confirm": "Close CLI session"
     },
     "newCliSession": {
-      "action": "New CLI session"
+      "action": "New CLI session (Claude Code)"
     },
     "newHomeChat": {
       "action": "New Home Chat",
@@ -32051,6 +32051,7 @@
     "tabs": {
       "homeDetail": "Home: the bot's main chat. Its memory, automations and requests from others land here.",
       "cliHomeDetail": "Home: the bot's CLI session. Its automations and requests land here.",
+      "chatAwayFromHomeDetail": "Chat: the bot's main chat. Home is another session.",
       "sideDetail": "Side chat: a separate topic with this bot.",
       "teammateHomeDetail": "Home: your main chat with this agent. Your requests and its replies to you land here.",
       "personHomeDetail": "{{name}}’s Home: their main chat with this agent.",

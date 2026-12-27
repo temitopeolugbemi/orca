@@ -33,17 +33,21 @@ const search = (query: string): string[] =>
   findMatchingTabAgentLaunchOptions(query, options).map((option) => option.label)
 
 describe('buildBotNewChatSearchOptions', () => {
-  it('finds only the side chat on the agent typed', () => {
+  it('finds sessions by agent names and shared word prefixes', () => {
     expect(search('codex')).toEqual(['New Codex Chat'])
     expect(search('Codex')).toEqual(['New Codex Chat'])
     // A shared prefix lists every chat it starts a word of, in the list's order.
-    expect(search('cod')).toEqual(['New Claude Code Chat', 'New Codex Chat'])
+    expect(search('cod')).toEqual([
+      'New Claude Code Chat',
+      'New Codex Chat',
+      'New CLI session (Claude Code)'
+    ])
     expect(search('grok')).toEqual(['New Grok Chat'])
   })
 
-  it('finds the side chat by any of the agent’s names', () => {
-    expect(search('claude')).toEqual(['New Claude Code Chat'])
-    expect(search('claude code')).toEqual(['New Claude Code Chat'])
+  it('finds Claude chat and CLI sessions by the agent’s names', () => {
+    expect(search('claude')).toEqual(['New Claude Code Chat', 'New CLI session (Claude Code)'])
+    expect(search('claude code')).toEqual(['New Claude Code Chat', 'New CLI session (Claude Code)'])
   })
 
   it('never matches the Home Chat on the bot’s own agent', () => {

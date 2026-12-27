@@ -5,7 +5,12 @@ import type { Bot } from '../../../shared/bot-types'
 import type { BotActivity } from '../../../shared/bots/bot-activity-model'
 import { defineFixture } from './component-fixture'
 import { BotPanelFrame, botPanelPage, fixtureCos, stubBotPanel } from './fixture-bot-panel'
-import { CLI_HOME_SESSION_ID, fixtureCliHomeRows } from './fixture-bot-cli-home'
+import {
+  CLI_HOME_SESSION_ID,
+  fixtureCliHomeRows,
+  fixtureCliTerminalTabs
+} from './fixture-bot-cli-home'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 
 const bot: Bot = {
   ...fixtureCos,
@@ -32,7 +37,15 @@ function setup(): void {
 
 export const cliHomeChatsFixture = defineFixture({
   width: 350,
-  store: { ...botPanelPage(true, null), rightSidebarTab: 'bot-chats' },
+  store: {
+    ...botPanelPage(true, null),
+    rightSidebarTab: 'bot-chats',
+    tabsByWorktree: {
+      [folderWorkspaceKey(bot.folderWorkspaceId)]: fixtureCliTerminalTabs(
+        folderWorkspaceKey(bot.folderWorkspaceId)
+      )
+    }
+  },
   setup,
   render: () => <BotPanelFrame />
 })

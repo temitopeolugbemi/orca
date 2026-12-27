@@ -40,8 +40,17 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   if (!options?.draft && home?.kind === 'cli') {
     return openBotCliSession(bot, home.sessionId, options)
   }
-  if (!options?.draft && home?.kind === 'chat' && home.sessionId !== bot.chatSessionId) {
-    return options?.current?.() === false ? false : openBotChatTab(bot, home.sessionId)
+  if (home?.kind === 'chat' && home.sessionId !== bot.chatSessionId) {
+    if (options?.current?.() === false || !(await openBotChatTab(bot, home.sessionId))) {
+      return false
+    }
+    if (options?.current?.() === false) {
+      return false
+    }
+    if (options?.draft) {
+      placeHomeChatDraft(home.sessionId, options.draft)
+    }
+    return true
   }
   // Home exists before the page opens, so the page lands on it rather than on a new terminal. The
   // host decides whose: a shared agent's opens this account's own Home there.
@@ -70,12 +79,7 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
     }
     if (options?.draft) {
-      appendNativeChatDraftCache(structuredAgentSessionDraftScopeKey(chatSessionId), options.draft)
-      // The draft lands once, here: the cache reaches a mounted composer and seeds one that mounts
-      // later. The focus request after the activation only puts the caret after it, adding nothing.
-      requestNativeChatComposerFocus(structuredAgentSessionTabId(chatSessionId), {
-        revealDraft: true
-      })
+      placeHomeChatDraft(chatSessionId, options.draft)
       if (home?.kind === 'cli') {
         toast.info(
           translate('bots.home.draftInChat', 'Draft opened in Chat because Home is a CLI session.')
@@ -84,6 +88,15 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     }
   }
   return true
+}
+
+function placeHomeChatDraft(chatSessionId: string, draft: string): void {
+  appendNativeChatDraftCache(structuredAgentSessionDraftScopeKey(chatSessionId), draft)
+  // The draft lands once, here: the cache reaches a mounted composer and seeds one that mounts
+  // later. The focus request after the activation only puts the caret after it, adding nothing.
+  requestNativeChatComposerFocus(structuredAgentSessionTabId(chatSessionId), {
+    revealDraft: true
+  })
 }
 
 /** Reads the host's list first when nothing has loaded it yet. False for no such bot. */
