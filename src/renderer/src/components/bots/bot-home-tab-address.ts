@@ -1,11 +1,12 @@
 import { botRefKey } from '@/lib/bot-hosts'
+import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { useAppStore } from '@/store'
 import {
   isBotHomeTab,
   type BotHomeTabAddress,
   type HomeAgent
 } from '../../../../shared/bots/bot-home-tab'
 import { botHomeSession } from '../../../../shared/bots/bot-home-session'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { isLocalBotOwner } from './desktop-bot-home'
 import { chatTreeRead } from './bot-chat-tree-read'
 
@@ -14,11 +15,13 @@ export function readDesktopHomeTabAddress(
   bot: HomeAgent | null,
   workspaceId?: string
 ): BotHomeTabAddress | null | undefined {
-  if (
-    !bot?.hostId ||
-    !isLocalBotOwner({ ...bot, hostId: bot.hostId }) ||
-    (workspaceId && isPersonWorkspaceKey(workspaceId))
-  ) {
+  if (!bot?.hostId || !isLocalBotOwner({ ...bot, hostId: bot.hostId })) {
+    return undefined
+  }
+  const owner = workspaceId
+    ? resolveOwner(useAppStore.getState(), { workspaceId, hostId: bot.hostId })
+    : null
+  if (owner?.kind === 'resolved' && owner.owner.endpoint.kind === 'environment') {
     return undefined
   }
   const home = botHomeSession(bot)

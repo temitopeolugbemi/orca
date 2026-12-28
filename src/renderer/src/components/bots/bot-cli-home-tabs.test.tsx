@@ -4,9 +4,14 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
-import { botCliChatTreeFixture, CHAT } from '../../../../main/bots/bot-cli-chat-tree.test-fixture'
+import {
+  botCliChatTreeFixture,
+  CHAT,
+  TEAM_CHAT
+} from '../../../../main/bots/bot-cli-chat-tree.test-fixture'
 import { settled } from '../../../../main/bots/bot-cli-mailbox.test-fixture'
 import { isBotHomeTab, selectLocalBotHomeTabs } from '../../../../shared/bots/bot-home-tab'
+import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { isDesktopBotHomeTab, readDesktopHomeTabAddress } from './bot-home-tab-address'
 import { isBotChatSession, isBotChatTab } from './bot-workspace'
 import { botHomeTabMove, installBotHomeTabPlacement } from './bot-home-tab-placement'
@@ -116,6 +121,22 @@ it('puts the CLI Home in the fixed slot and displayed order using its own folder
   ).toBeNull()
   expect(isBotHomeTab(seeded.chat, fixture.bot)).toBe(true)
   expect(isBotHomeTab(seeded.unified, fixture.bot)).toBe(false)
+})
+
+it('keeps a viewed teammate workspace on its own Chat Home while the owner Home is CLI', () => {
+  const workspaceId = personWorkspaceKey({
+    folderWorkspaceId: fixture.bot.folderWorkspaceId,
+    botId: fixture.bot.id,
+    accountId: 'member'
+  })
+  expect(readDesktopHomeTabAddress(fixture.bot, workspaceId)).toBeUndefined()
+  expect(
+    isDesktopBotHomeTab(
+      { ...seeded.chat, entityId: TEAM_CHAT, worktreeId: workspaceId },
+      fixture.bot
+    )
+  ).toBe(true)
+  expect(isDesktopBotHomeTab({ ...seeded.chat, worktreeId: workspaceId }, fixture.bot)).toBe(false)
 })
 
 it('keeps every terminal duplicate outside Chat duplicate retirement', () => {

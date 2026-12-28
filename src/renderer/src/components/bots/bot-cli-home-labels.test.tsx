@@ -13,6 +13,7 @@ import {
   TEAM_CHAT
 } from '../../../../main/bots/bot-cli-chat-tree.test-fixture'
 import { settled } from '../../../../main/bots/bot-cli-mailbox.test-fixture'
+import { HOST_TEST_NOW } from '../../../../main/native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -33,6 +34,7 @@ import { botItemChatTarget } from './items/bot-item-chat-target'
 import { botItemChatName } from './items/BotItemsFilter'
 import { useBotHomePaneKey } from './use-bot-home-pane-key'
 import { useCachedBotHomePaneKey } from './use-cached-bot-home-pane-key'
+import { chatTreeRead } from './bot-chat-tree-read'
 import { useBotNow } from './use-bot-now'
 import { BotNeedsYouSection } from './BotNeedsYouSection'
 import { selectBotRowLine } from './bot-row-activity-line'
@@ -185,7 +187,7 @@ it('CLI Home status drives the activity line and its dashboard Home title', asyn
   const rows = buildWorktreeAgentRows({
     tabs: [seeded.terminal],
     entries: [...useAppStore.getState().agentStatusByPaneKey.values()],
-    now: Date.now()
+    now: HOST_TEST_NOW
   })
   expect(rows).toHaveLength(1)
   expect(
@@ -197,7 +199,7 @@ it('CLI Home status drives the activity line and its dashboard Home title', asyn
         chatSessionId: null,
         links: [],
         waits: [],
-        now: Date.now()
+        now: HOST_TEST_NOW
       },
       translate
     )
@@ -205,6 +207,42 @@ it('CLI Home status drives the activity line and its dashboard Home title', asyn
   const row = rows[0]!
   const { result: name } = renderHook(() => useAgentRowConversationNaming(row), { wrapper })
   expect(name.current).toEqual({ name: 'Home', forked: false })
+})
+
+it('keeps a pending cached Home read alive across unchanged rerenders', async () => {
+  seeded.stop()
+  const { result, rerender } = renderHook(({ bot }) => useCachedBotHomePaneKey(bot), {
+    initialProps: { bot: { ...fixture.bot } },
+    wrapper
+  })
+  expect(result.current).toBe(seeded.cli.paneKey)
+  const pending = chatTreeRead.requestMore(fixture.bot)
+  rerender({ bot: { ...fixture.bot } })
+  await act(async () => {
+    const tree = await settled(pending)
+    expect(tree?.chats.find((row) => row.chatId === seeded.cli.sessionId)?.paneKey).toBe(
+      seeded.cli.paneKey
+    )
+  })
+  expect(result.current).toBe(seeded.cli.paneKey)
+})
+
+it('updates the cached pane when Home switches within the same bot tree', async () => {
+  const next = await fixture.launch()
+  await settled(chatTreeRead.requestMore(fixture.bot))
+  const { result, rerender } = renderHook(({ bot }) => useCachedBotHomePaneKey(bot), {
+    initialProps: { bot: { ...fixture.bot } },
+    wrapper
+  })
+  expect(result.current).toBe(seeded.cli.paneKey)
+  await fixture.home('cli', next.sessionId)
+  rerender({ bot: { ...fixture.bot } })
+  expect(result.current).toBe(next.paneKey)
+  await fixture.home('chat', CHAT)
+  rerender({ bot: { ...fixture.bot } })
+  expect(result.current).toBe(
+    'structured-agent-session-dddddddd-dddd-4ddd-8ddd-dddddddddddd:0bb5de13-8389-4087-a1b8-fad73c385537'
+  )
 })
 
 it('CLI Home needs-you opens its terminal and ignores the permanent Chat status', async () => {

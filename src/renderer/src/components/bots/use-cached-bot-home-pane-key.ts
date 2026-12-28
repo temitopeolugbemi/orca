@@ -16,14 +16,14 @@ export function useCachedBotHomePaneKey(bot: Bot | null): string | null {
       id && hostId ? chatTreeRead.subscribe({ id, hostId }, listener) : () => {},
     [id, hostId]
   )
-  const snapshot = useCallback(() => {
+  const snapshot = () => {
     const tree = id && hostId ? chatTreeRead.snapshot(botRefKey({ id, hostId })) : null
     return (
       tree?.chats.find(
         (row) => row.kind === 'cli' && row.chatId === sessionId && row.sessionLive === true
       )?.paneKey ?? null
     )
-  }, [id, hostId, sessionId])
+  }
   const cliPane = useSyncExternalStore(subscribe, snapshot, snapshot)
   return home?.kind === 'chat' ? chatPaneKey(home.sessionId) : cliPane
 }
