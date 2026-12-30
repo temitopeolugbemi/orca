@@ -10,6 +10,7 @@ import {
   CLI_HOME_SESSION_ID,
   CLI_HOME_TAB_ID,
   fixtureCliHomeRows,
+  fixtureCliTerminalTabs,
   stubBotHomeChatName
 } from '../../component-fixtures/fixture-bot-cli-home'
 import { stubBots } from '../../component-fixtures/fixture-bots'
@@ -98,6 +99,15 @@ const cliUnified: Tab = {
   createdAt: 1,
   isPinned: true
 }
+const cliTerminals = [cliTerminal, ...fixtureCliTerminalTabs(WORKSPACE_ID).slice(1)]
+const cliUnifiedTabs: Tab[] = cliTerminals.map((terminal, index) => ({
+  ...cliUnified,
+  id: index === 0 ? cliUnified.id : `unified-${terminal.id}`,
+  entityId: terminal.id,
+  label: terminal.title,
+  sortOrder: index,
+  isPinned: index === 0
+}))
 
 function BotHomeTabsFixture({
   sideChats,
@@ -130,7 +140,7 @@ function BotHomeTabsFixture({
     )
   ]
   const order = cliHome
-    ? [CLI_HOME_TAB_ID, ...tabs.map((tab) => tab.id)]
+    ? [...cliTerminals.map((tab) => tab.id), ...tabs.map((tab) => tab.id)]
     : tabs.slice(1).map((tab) => tab.id)
   if (!cliHome) {
     order.splice(homeIndex, 0, tabs[0]!.id)
@@ -140,11 +150,13 @@ function BotHomeTabsFixture({
   )
   const tabBar = (
     <TabBar
-      tabs={cliHome ? [cliTerminal] : []}
+      tabs={cliHome ? cliTerminals : []}
       agentSessionTabs={tabs}
       tabBarOrder={order}
       activeTabId={activeTabId}
-      activeTabType={activeTabId === CLI_HOME_TAB_ID ? 'terminal' : 'agent-session'}
+      activeTabType={
+        cliTerminals.some((tab) => tab.id === activeTabId) ? 'terminal' : 'agent-session'
+      }
       worktreeId={WORKSPACE_ID}
       groupId={GROUP_ID}
       expandedPaneByTabId={{}}
@@ -194,18 +206,18 @@ const setup = (): void => {
 }
 
 export const cliHomePinned = defineFixture({
-  width: 620,
+  width: 1200,
   store: {
     ...STORE,
-    unifiedTabsByWorktree: { [WORKSPACE_ID]: [cliUnified, cliChat] },
-    tabsByWorktree: { [WORKSPACE_ID]: [cliTerminal] },
+    unifiedTabsByWorktree: { [WORKSPACE_ID]: [...cliUnifiedTabs, cliChat] },
+    tabsByWorktree: { [WORKSPACE_ID]: cliTerminals },
     groupsByWorktree: {
       [WORKSPACE_ID]: [
         {
           id: GROUP_ID,
           worktreeId: WORKSPACE_ID,
           activeTabId: cliUnified.id,
-          tabOrder: [cliUnified.id, cliChat.id]
+          tabOrder: [...cliUnifiedTabs.map((tab) => tab.id), cliChat.id]
         }
       ]
     }

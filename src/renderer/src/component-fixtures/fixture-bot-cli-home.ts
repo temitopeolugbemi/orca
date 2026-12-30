@@ -35,6 +35,24 @@ export function fixtureCliHomeRows(ownerChatId: string): BotChatTreeChat[] {
       paneKey: makePaneKey('cli-review-tab', '10000000-0000-4000-8000-000000000003'),
       lastActiveAt: now - 90_000
     }),
+    fixtureChat('cli-agent', 'CLI session', {
+      kind: 'cli',
+      sessionLive: true,
+      paneKey: makePaneKey('cli-agent-tab', '10000000-0000-4000-8000-000000000004'),
+      lastActiveAt: now - 100_000
+    }),
+    fixtureChat('cli-mail', 'CLI session', {
+      kind: 'cli',
+      sessionLive: true,
+      paneKey: makePaneKey('cli-mail-tab', '10000000-0000-4000-8000-000000000005'),
+      lastActiveAt: now - 110_000
+    }),
+    fixtureChat('cli-topic', 'CLI session', {
+      kind: 'cli',
+      sessionLive: true,
+      paneKey: makePaneKey('cli-topic-tab', '10000000-0000-4000-8000-000000000006'),
+      lastActiveAt: now - 115_000
+    }),
     fixtureChat('cli-ended', 'CLI session', {
       kind: 'cli',
       sessionLive: false,
@@ -55,7 +73,10 @@ export function fixtureCliTerminalTabs(workspaceId: string): TerminalTab[] {
   const terminals: [string, string][] = [
     [CLI_HOME_TAB_ID, '✳ Build notes'],
     ['cli-side-tab', '✳ Release notes'],
-    ['cli-review-tab', '✳ Review queue']
+    ['cli-review-tab', '✳ Review queue'],
+    ['cli-agent-tab', 'Claude Code'],
+    ['cli-mail-tab', 'Orca mail message msg_123456abcdef'],
+    ['cli-topic-tab', 'Fix login bug']
   ]
   return terminals.map(([id, title], index) => ({
     id,

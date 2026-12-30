@@ -38,6 +38,9 @@ import { botGroupRenameErrorMessage } from '../../bots/bot-presentation'
 import { toast } from 'sonner'
 import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
+import { botCliSessionName } from '../../bots/bot-cli-session-name'
+import { useCachedBotCliTab } from '../../bots/use-cached-bot-cli-tab'
+import { resolveTerminalTabTitle } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 
 // Why only values and `actions`: anything a tab draws must be a compared prop, or a skipped render shows it stale.
 type TabBarItemRowProps = {
@@ -131,6 +134,14 @@ function TabBarItemRow({
     identityIcon,
     identityDetail
   } = useBotTabHome(item, worktreeId)
+  const isBotCli = useCachedBotCliTab(bot, worktreeId, item.type === 'terminal' ? item.id : null)
+  const cliTitle =
+    isBotCli && effectiveItem.type === 'terminal'
+      ? botCliSessionName(
+          resolveTerminalTabTitle(effectiveItem.data, generatedTabTitlesEnabled),
+          t('bots.chats.cliSession', 'CLI session')
+        )
+      : null
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
   const conversationName = ownHome ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
   const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
@@ -157,13 +168,15 @@ function TabBarItemRow({
     unifiedTabId: item.unifiedTabId,
     visibleTabId: item.id,
     tabType: item.type,
-    label: getTabDragLabel(
-      effectiveItem,
-      generatedTabTitlesEnabled,
-      conversationName,
-      t,
-      terminalDisambiguation
-    ),
+    label:
+      (isHome && item.type === 'terminal' ? t('bots.tabs.homeTitle', 'Home') : cliTitle) ??
+      getTabDragLabel(
+        effectiveItem,
+        generatedTabTitlesEnabled,
+        conversationName,
+        t,
+        terminalDisambiguation
+      ),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
     color: item.type === 'terminal' ? (item.data.color ?? null) : null,
     ...(isHome ? { fixedFirst: true as const } : {})
@@ -200,6 +213,7 @@ function TabBarItemRow({
             generatedTabTitlesEnabled,
             terminalDisambiguation
           ),
+          ...(cliTitle !== null ? { title: cliTitle, customTitle: null } : {}),
           ...(isHome ? { title: t('bots.tabs.homeTitle', 'Home'), customTitle: null } : {})
         }}
         isBotHome={ruledHome}

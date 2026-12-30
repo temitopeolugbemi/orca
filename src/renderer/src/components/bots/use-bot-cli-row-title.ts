@@ -6,8 +6,8 @@ import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { resolveTerminalTabTitle } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
-import { stripLeadingAgentTitleDecoration } from '../../../../shared/agent-status/title/agent-title-decoration'
 import { isLocalBotOwner } from './desktop-bot-home'
+import { botCliSessionName } from './bot-cli-session-name'
 
 export function useBotCliRowTitle(
   bot: Bot,
@@ -38,5 +38,5 @@ export function useBotCliRowTitle(
   const title = tab
     ? resolveTerminalTabTitle({ ...tab, title: liveTitle }, generatedTitlesEnabled)
     : ''
-  return stripLeadingAgentTitleDecoration(title).trim() || t('bots.chats.cliSession', 'CLI session')
+  return botCliSessionName(title, t('bots.chats.cliSession', 'CLI session'))
 }
